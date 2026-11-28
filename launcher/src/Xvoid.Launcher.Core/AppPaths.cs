@@ -18,6 +18,8 @@ public sealed class AppPaths
     public string SettingsFile => Path.Combine(Root, "settings.json");
     /// <summary>One empty file per engine program that was run once for the first-start warm-up.</summary>
     public string Warmed => Path.Combine(Root, "warmed");
+    /// <summary>Mouse and keyboard bindings: written from the engine's template on first use, then yours to edit (F1 too).</summary>
+    public string Bindings => Path.Combine(Root, "bindings.ini");
     /// <summary>
     /// VICTORY_HOME for the engine's downloads (`victory get-dlss`): NVIDIA's files land under it, inside the launcher's own
     /// folder and not in %LOCALAPPDATA%\victory.

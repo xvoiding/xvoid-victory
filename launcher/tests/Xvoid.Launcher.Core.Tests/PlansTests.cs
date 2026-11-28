@@ -209,18 +209,84 @@ public class PlansTests
     }
 
     [Fact]
-    public void Nvidia_with_the_files_runs_dlss_at_native_1440p_and_leaves_frame_generation_ready()
+    public void Nvidia_with_the_files_runs_dlss_at_native_1440p_and_leaves_frame_generation_off()
     {
+        // Off by default since the engine found that "ready" costs frame rate (Streamline's swap chain).
         var paths = WithStreamline();
         var env = Play(Configured(), paths: paths).Environment;
         Assert.Equal("1", env["VICTORY_DLSS"]);
         Assert.Equal("quality", env["VICTORY_DLSS_MODE"]);
         Assert.Equal(paths.Streamline, env["VICTORY_STREAMLINE_DIR"]);
+        Assert.False(env.ContainsKey("VICTORY_FRAMEGEN"));
+        Assert.Equal("1", env["VICTORY_NATIVE_1440P"]);
+        Assert.False(env.ContainsKey("VICTORY_RENDER_1080P"));
+    }
+
+    [Fact]
+    public void Nvidia_frame_generation_ready_is_still_there_when_chosen()
+    {
+        var s = Configured(); s.FrameGeneration = FrameGeneration.Ready;
+        var env = Play(s, paths: WithStreamline()).Environment;
         Assert.Equal("1", env["VICTORY_FRAMEGEN"]);
         Assert.Equal("0", env["VICTORY_FRAMEGEN_X"]);
         Assert.Equal("86", env["VICTORY_TEXTURE_ROOM_PERCENT"]);
-        Assert.Equal("1", env["VICTORY_NATIVE_1440P"]);
-        Assert.False(env.ContainsKey("VICTORY_RENDER_1080P"));
+    }
+
+    [Theory]
+    [InlineData(DlssMode.Dlaa, "dlaa")]
+    [InlineData(DlssMode.UltraPerformance, "ultraperformance")]
+    public void Nvidia_dlss_modes_use_the_engines_names(DlssMode mode, string name)
+    {
+        var s = Configured(); s.Dlss = mode;
+        Assert.Equal(name, Play(s, paths: WithStreamline()).Environment["VICTORY_DLSS_MODE"]);
+    }
+
+    [Fact]
+    public void Nvidia_has_the_engines_new_table_entries()
+    {
+        var env = Play(Configured()).Environment;
+        Assert.Equal("1", env["VICTORY_TEXTURE_CATCHUP"]);
+        Assert.Equal("24", env["VICTORY_TEXTURE_STAGE_MS"]);
+        Assert.Equal("8", env["VICTORY_TEXSPK_PASS_MS"]);
+        Assert.Equal("1", env["VICTORY_HELPER_PRIORITY"]);
+        Assert.Equal("1", env["VICTORY_BVH_MISS"]);
+        Assert.Equal("1", env["VICTORY_NAN_SCRUB"]);
+        Assert.Equal("1", env["VICTORY_SLOT_EVICT"]);
+        Assert.Equal("1", env["VICTORY_ALLOCATOR_TRIM"]);
+        Assert.Equal("1", env["VICTORY_BUDGET_PACK"]);
+    }
+
+    [Fact]
+    public void Mouse_and_keyboard_needs_the_setting_and_the_bindings_file()
+    {
+        var paths = new AppPaths(Directory.CreateTempSubdirectory("xvoid-mnk").FullName);
+        var s = Configured();
+        Assert.False(Play(s, paths: paths).Environment.ContainsKey("VICTORY_MNK"));
+        s.MouseKeyboard = true;
+        // No bindings yet: off, rather than a start whose keys do nothing.
+        Assert.False(Play(s, paths: paths).Environment.ContainsKey("VICTORY_MNK"));
+
+        var engine = Path.Combine(paths.Root, "engine");
+        Directory.CreateDirectory(engine);
+        File.WriteAllText(Path.Combine(engine, "bindings.ini"), "MoveUp = W\n");
+        Assert.True(Plans.EnsureBindings(paths, Path.Combine(engine, "victory.exe")));
+        var env = Play(s, paths: paths).Environment;
+        Assert.Equal("1", env["VICTORY_MNK"]);
+        Assert.Equal(paths.Bindings, env["VICTORY_MNK_BINDINGS"]);
+        Assert.False(Play(s, kind: Amd, paths: paths).Environment.ContainsKey("VICTORY_MNK"));
+    }
+
+    [Fact]
+    public void The_players_own_bindings_are_never_overwritten()
+    {
+        var paths = new AppPaths(Directory.CreateTempSubdirectory("xvoid-mnk2").FullName);
+        var engine = Path.Combine(paths.Root, "engine");
+        Directory.CreateDirectory(engine);
+        File.WriteAllText(Path.Combine(engine, "bindings.ini"), "MoveUp = W\n");
+        File.WriteAllText(paths.Bindings, "MoveUp = Up\n");
+        Assert.True(Plans.EnsureBindings(paths, Path.Combine(engine, "victory.exe")));
+        Assert.Equal("MoveUp = Up\n", File.ReadAllText(paths.Bindings));
+        Assert.False(Plans.EnsureBindings(new AppPaths(Directory.CreateTempSubdirectory("xvoid-mnk3").FullName), Path.Combine(engine, "x", "victory.exe")));
     }
 
     [Fact]

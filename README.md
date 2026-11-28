@@ -1,7 +1,7 @@
 # xvoid-victory
 
 A fork of [trustno1-coder/VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA)
-(`main`, `df2daaf`, 2026-11-27), the NVIDIA build of
+(`main`, `d4b5d51`, 2026-11-27), the NVIDIA build of
 [avatarmanz/VIctory-7900XTX](https://github.com/avatarmanz/VIctory-7900XTX), itself a
 fork of [VIctory](https://github.com/Marvisak/VIctory): a compatibility
 layer that runs an Xbox Series title natively on Windows from files the user
@@ -20,7 +20,7 @@ own shader cache; the saves are shared. Releases carry both:
 
 | Engine | Source | Notes |
 |---|---|---|
-| NVIDIA | this tree (VIctory-NVIDIA `df2daaf`) | The engine's own settings table, DLSS upscaling and frame generation (RTX 40 series and newer, 2x) once "Get NVIDIA DLSS files" has been run on the Prepare page, and a one-time warm-up of each new build. |
+| NVIDIA | this tree (VIctory-NVIDIA `d4b5d51`) | The engine's own settings table, DLSS upscaling (DLAA to ultra performance) and frame generation (RTX 40 series and newer, 2x, off by default) once "Get NVIDIA DLSS files" has been run on the Prepare page, mouse and keyboard controls, and a one-time warm-up of each new build when frame generation is on. RTX 20 and 30 owners: upstream's F1 menu has an optional third-party MFG Unlocker. |
 | AMD | the commit the `belobug-base` branch holds (Belobug's AMD fork) | The tuning the Radeon cards were played with. [n0c4p7s/belobug-victory](https://github.com/n0c4p7s/belobug-victory) is a re-upload of this same engine code; the history here is the original. |
 
 Both are built as **release** builds (`cargo build --release`); earlier

@@ -35,7 +35,8 @@ Both repairs are offered, never applied on their own.
 | Switches Play sets | the table in the engine's own `victory play` (`apps/victory/src/play.rs`), plus the launcher's choices | the 7900 XTX fork's set (`scripts/play.ps1`) |
 | Texture levels made on demand | never, except in the Low memory preset | on cards under 12 GB |
 | Ambient light stand-in | on (the engine's default), can be turned off | off, can be turned on |
-| DLSS, frame generation | yes: needs the files from Prepare; frame generation is RTX 40 series and newer, 2x. It adds shown frames, not render speed: a low frame rate before it stays choppy | no |
+| DLSS, frame generation | yes: needs the files from Prepare; DLSS from DLAA to ultra performance; frame generation is RTX 40 series and newer, 2x, off by default ("ready" costs frame rate). It adds shown frames, not render speed: a low frame rate before it stays choppy | no |
+| Mouse and keyboard | yes (Settings; keys in `bindings.ini` in the launcher's folder, F1 in the game) | no |
 | Cache | `cache\nvidia` | `cache\amd` |
 
 Engine builds live in `engines\nvidia\<tag>` and `engines\amd\<tag>`; the saves are shared. An older launcher's one cache

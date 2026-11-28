@@ -49,7 +49,7 @@ public sealed class PlayViewModel : ObservableObject
 
     /// <summary>True while this start is the one-time warm-up, which closes and starts again by itself.</summary>
     public bool IsWarmingUp => State == PlayState.Running && _warmMark is not null;
-    public string WarmUpText => $"First start of this engine build: a one-time warm-up. The game closes and starts again by itself after about {WarmUp.Seconds} seconds of play. Without it the first run stays slow.";
+    public string WarmUpText => $"First start of this engine build: a one-time warm-up. The game closes and starts again by itself about {WarmUp.Seconds} seconds after it loads into the world (press A at the title screen). With frame generation on, the first run otherwise stays slow.";
     public string StateText => State switch { PlayState.Running => "Running", PlayState.Exited => "Stopped", _ => "Ready" };
     public string Fps { get => _fps; private set => Set(ref _fps, value); }
     public string FrameTime { get => _ms; private set => Set(ref _ms, value); }
@@ -79,13 +79,15 @@ public sealed class PlayViewModel : ObservableObject
     {
         var enginePath = _app.EnginePath!;
         var kind = _app.Kind;
+        // Mouse and keyboard: the engine's default keys are put in the launcher's folder the first time.
+        if (_app.Settings.MouseKeyboard && kind == EngineKind.Nvidia) Plans.EnsureBindings(_app.Paths, enginePath);
         var plan = Plans.Play(_app.Settings, _app.System, _app.Paths, enginePath, kind);
         // A build that has never been run plays once for a few seconds and starts again (see WarmUp).
         _warmMark = null; _warmBegan = null; _warmRestart = false;
         try
         {
             var mark = WarmUp.MarkFile(_app.Paths, enginePath);
-            if (WarmUp.Due(_app.Settings, kind, mark)) _warmMark = mark;
+            if (WarmUp.Due(_app.Settings, kind, plan, mark)) _warmMark = mark;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* no warm-up if the program cannot be read; it will not start either */ }
         EngineProcess.PruneLogs(_app.Paths.Logs);
@@ -129,7 +131,8 @@ public sealed class PlayViewModel : ObservableObject
         var p = _process;
         if (p is null) return;
         var f = p.ReadTitle() ?? p.LastFrame;
-        if (f is not null && _warmMark is not null && !_warmRestart)
+        // Counted from the first frame of the world (the title screens draw few), as the engine counts it.
+        if (f is not null && _warmMark is not null && !_warmRestart && (_warmBegan is not null || f.Draws >= WarmUp.WorldDraws))
         {
             _warmBegan ??= DateTime.UtcNow;
             if ((DateTime.UtcNow - _warmBegan.Value).TotalSeconds >= WarmUp.Seconds)

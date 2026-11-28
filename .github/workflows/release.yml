@@ -48,7 +48,10 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/victory.exe dist/victory.exe
           Copy-Item LICENSE dist/LICENSE
-          Compress-Archive -Path dist/victory.exe, dist/LICENSE -DestinationPath $env:ZIP -Force
+          $files = @('dist/victory.exe', 'dist/LICENSE')
+          # The NVIDIA engine's default mouse and keyboard keys; the launcher copies it out on first use.
+          if (Test-Path bindings.ini) { Copy-Item bindings.ini dist/bindings.ini; $files += 'dist/bindings.ini' }
+          Compress-Archive -Path $files -DestinationPath $env:ZIP -Force
           $h = (Get-FileHash $env:ZIP -Algorithm SHA256).Hash.ToLower()
           "$h  $env:ZIP" | Set-Content "$env:ZIP.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v4

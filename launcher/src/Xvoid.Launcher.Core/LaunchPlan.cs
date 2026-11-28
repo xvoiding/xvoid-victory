@@ -32,7 +32,7 @@ public static class Plans
         ("VICTORY_SHOW_AFTER", "1"), ("VICTORY_D3D12_DRED", "light"), ("VICTORY_SKIP_PIPELINES", "none"),
     };
 
-    // The NVIDIA engine's own settings: the SETTINGS table of apps/victory/src/play.rs in trustno1-coder/VIctory-NVIDIA, which
+    // The NVIDIA engine's own settings: the SETTINGS table of apps/victory/src/play.rs in trustno1-coder/VIctory-NVIDIA (d4b5d51), which
     // is what `victory.exe` starts the game with. Its author tuned them on an RTX 5070 with 12 GB. Note LEVELS_ON_DEMAND "0":
     // the AMD set turned it on for small cards, and this engine's own set leaves it off.
     static readonly (string, string)[] NvidiaBase =
@@ -42,25 +42,33 @@ public static class Plans
         ("VICTORY_WIDE_BACK", "1"), ("VICTORY_CARD_REHASH_RUNS", "1"), ("VICTORY_JOIN_COPIES", "1"), ("VICTORY_CARD_STEPS", "2"),
         ("VICTORY_CARD_AWAKE", "1"), ("VICTORY_CARD_BUFFERS_MIN_KB", "64"), ("VICTORY_INDIRECT_WINDOW", "1"),
         ("VICTORY_INDIRECT_BATCH", "2"), ("VICTORY_UPLOAD_AHEAD", "1"), ("VICTORY_SHOW_AFTER", "1"), ("VICTORY_MAP_THREADS", "1"),
+        // A frame's texture passes within 8 ms together, helpers woken at each submission's start, and the threads a frame
+        // waits for above normal priority
+        ("VICTORY_TEXSPK_PASS_MS", "8"), ("VICTORY_PASSES_HOT", "1"), ("VICTORY_HELPER_PRIORITY", "1"),
         // Shader writes into big write-combined copies stay on the card
         ("VICTORY_WC_NO_BACK", "1"), ("VICTORY_WC_NO_BACK_MIN_KB", "1024"),
         // The title's page-mapping copies kept without Windows views
         ("VICTORY_SOFT_VIEWS", "copies"),
         // Textures
-        ("VICTORY_TEXTURE_POOL", "1"), ("VICTORY_RIPE_BLOCKS", "0"), ("VICTORY_TEXTURE_NO_WAIT", "1"), ("VICTORY_TEXTURE_CATCHUP", "0"),
-        ("VICTORY_TEXTURE_STAGE_MS", "16"), ("VICTORY_LEVELS_ON_DEMAND", "0"), ("VICTORY_PRELUDE_UPLOADS", "1"),
+        ("VICTORY_TEXTURE_POOL", "1"), ("VICTORY_RIPE_BLOCKS", "0"), ("VICTORY_TEXTURE_NO_WAIT", "1"), ("VICTORY_TEXTURE_CATCHUP", "1"),
+        ("VICTORY_TEXTURE_STAGE_MS", "24"), ("VICTORY_LEVELS_ON_DEMAND", "0"), ("VICTORY_PRELUDE_UPLOADS", "1"),
         ("VICTORY_SHOW_NEW_LATER", "1"), ("VICTORY_POOL_SMALL", "0"), ("VICTORY_TABLED_REREAD", "1"), ("VICTORY_QUEUE_HOST_TEXTURES", "0"),
         // Descriptor heaps' records
         ("VICTORY_HEAP_SYNC_FIRST", "1"), ("VICTORY_SYNC_IN_PLACE", "1"), ("VICTORY_SPANS_QUICK", "1"), ("VICTORY_SYNC_FINE", "1"),
         ("VICTORY_HEAP_SYNC_AT_SUBMIT", "1"),
         // Light without the title's ray tracing
         ("VICTORY_AMBIENT", "0.8"), ("VICTORY_AMBIENT_AIR", "1.5"), ("VICTORY_AMBIENT_SPECULAR", "1"),
+        // Rays miss every node while the structure builder is off (no purple or magenta plants from unbuilt structures),
+        // and NaN in written colours becomes 0 (no black blobs spread by blur and the upscaler)
+        ("VICTORY_BVH_MISS", "1"), ("VICTORY_NAN_SCRUB", "1"),
         // Pixel programs keep the console's early depth test
         ("VICTORY_EARLY_DEPTH", "1"),
         // Left out: the decal heap's defragmentation and the heat-haze pass
         ("VICTORY_LEAVE_OUT", "02384a60fda6f2d0,731a39171b568298"),
         // Pipelines the title makes are written down, for `victory warm`
         ("VICTORY_PIPELINE_BOOK", "1"),
+        // Memory: texture slots left unused are given back, old command allocators taken anew, small buffers share memory
+        ("VICTORY_SLOT_EVICT", "1"), ("VICTORY_ALLOCATOR_TRIM", "1"), ("VICTORY_BUDGET_PACK", "1"),
     };
 
     /// <summary>Frames a second at most, as the engine's launcher counts it: 1000 is no cap (the title's own rate is 30).</summary>
@@ -163,6 +171,7 @@ public static class Plans
 
         // DLSS and frame generation need NVIDIA's files (the Prepare page fetches them); without them the title upscales itself.
         var dlssOn = s.Dlss != DlssMode.Off && paths.HasStreamline;
+        // The engine's names: off, dlaa, quality, balanced, performance, ultraperformance.
         var mode = s.Dlss.ToString().ToLowerInvariant();
         var framegen = 0;
         if (dlssOn)
@@ -175,6 +184,7 @@ public static class Plans
                 framegen = s.FrameGeneration == FrameGeneration.On2x ? 2 : 0;
                 env["VICTORY_FRAMEGEN"] = "1";
                 env["VICTORY_FRAMEGEN_X"] = framegen.ToString();
+                // Ready but off is only by choice now: frames then go through Streamline's swap chain, which costs frame rate.
                 // Frame generation takes 1.5 to 2 GB of the card's memory, which the layer otherwise fills with textures:
                 // on from the start it is left a fifth of the budget, ready but off a little less is held back.
                 env["VICTORY_TEXTURE_ROOM_PERCENT"] = framegen > 0 ? "80" : "86";
@@ -200,6 +210,12 @@ public static class Plans
             foreach (var k in new[] { "VICTORY_AMBIENT", "VICTORY_AMBIENT_AIR", "VICTORY_AMBIENT_SPECULAR" }) env.Remove(k);
         if (budget > 0) env["VICTORY_TEXTURE_BUDGET_MB"] = budget.ToString();
         if (!s.RecordPipelines) env.Remove("VICTORY_PIPELINE_BOOK");
+        // Mouse and keyboard: the engine reads its keys from the bindings file; without one it stays off.
+        if (s.MouseKeyboard && File.Exists(paths.Bindings))
+        {
+            env["VICTORY_MNK"] = "1";
+            env["VICTORY_MNK_BINDINGS"] = paths.Bindings;
+        }
 
         // What the F1 menu shows as the current choices.
         env["VICTORY_MENU_CONSOLE"] = console;
@@ -259,6 +275,20 @@ public static class Plans
     /// NVIDIA's DLSS and frame generation files, fetched by the engine's own `get-dlss` (about 70 MB, from NVIDIA's GitHub).
     /// VICTORY_HOME keeps them inside the launcher's folder, where Play looks for them.
     /// </summary>
+    /// <summary>
+    /// Puts the engine's default mouse and keyboard bindings (bindings.ini, shipped beside victory.exe) in the launcher's
+    /// folder the first time; after that the file is the player's and is not touched. True when the file is there.
+    /// </summary>
+    public static bool EnsureBindings(AppPaths paths, string enginePath)
+    {
+        if (File.Exists(paths.Bindings)) return true;
+        var template = Path.Combine(Path.GetDirectoryName(enginePath) ?? "", "bindings.ini");
+        if (!File.Exists(template)) return false;
+        try { File.Copy(template, paths.Bindings, overwrite: false); }
+        catch (IOException) { }
+        return File.Exists(paths.Bindings);
+    }
+
     public static LaunchPlan GetDlss(AppPaths paths, string enginePath) =>
         new(enginePath, new[] { "get-dlss" },
             new Dictionary<string, string>(StringComparer.Ordinal) { ["VICTORY_HOME"] = paths.EngineHome, ["NO_COLOR"] = "1" },

@@ -106,11 +106,13 @@ public sealed class SettingsViewModel : ObservableObject
     public bool DlssQuality { get => S.Dlss == DlssMode.Quality; set { if (value) SetDlss(DlssMode.Quality); } }
     public bool DlssBalanced { get => S.Dlss == DlssMode.Balanced; set { if (value) SetDlss(DlssMode.Balanced); } }
     public bool DlssPerformance { get => S.Dlss == DlssMode.Performance; set { if (value) SetDlss(DlssMode.Performance); } }
+    public bool DlssDlaa { get => S.Dlss == DlssMode.Dlaa; set { if (value) SetDlss(DlssMode.Dlaa); } }
+    public bool DlssUltraPerformance { get => S.Dlss == DlssMode.UltraPerformance; set { if (value) SetDlss(DlssMode.UltraPerformance); } }
     void SetDlss(DlssMode m)
     {
         S.Dlss = m;
         _app.Save();
-        foreach (var n in new[] { nameof(DlssOff), nameof(DlssQuality), nameof(DlssBalanced), nameof(DlssPerformance), nameof(DlssNote), nameof(CommandPreview) }) Raise(n);
+        foreach (var n in new[] { nameof(DlssOff), nameof(DlssQuality), nameof(DlssBalanced), nameof(DlssPerformance), nameof(DlssDlaa), nameof(DlssUltraPerformance), nameof(DlssNote), nameof(CommandPreview) }) Raise(n);
         _changed();
     }
 
@@ -137,11 +139,15 @@ public sealed class SettingsViewModel : ObservableObject
                 return "2x frame generation needs an RTX 40 series card or newer; this one is not, so it will not work.";
             if (S.FrameGeneration == FrameGeneration.On2x)
                 return "DLSS and 2x frame generation are on. Frame generation doubles what is shown, not what the game can compute: a low frame rate before it stays choppy.";
-            return "DLSS is on. Frame generation is " + (S.FrameGeneration == FrameGeneration.Ready ? "ready but off; the F1 menu in the game can switch it on." : "off.");
+            return "DLSS is on. Frame generation is " + (S.FrameGeneration == FrameGeneration.Ready
+                ? "ready but off: the F1 menu can switch it on, but being ready costs frame rate (14 fps where 20 played without, on the engine author's test)."
+                : "off.");
         }
     }
 
     public bool WarmUp { get => S.WarmUp; set { S.WarmUp = value; Commit(); } }
+    public bool MouseKeyboard { get => S.MouseKeyboard; set { S.MouseKeyboard = value; Commit(); } }
+    public string BindingsFile => _app.Paths.Bindings;
 
     public int TextureBudgetMb { get => S.TextureBudgetMb; set { S.TextureBudgetMb = Math.Clamp(value, 0, 16384); Commit(); } }
     public bool RayTracing { get => S.RayTracing; set { S.RayTracing = value; Commit(); } }

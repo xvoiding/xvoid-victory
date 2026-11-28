@@ -161,27 +161,47 @@ public class EngineToggleTests
 
     // ---- warm-up
 
+    static LaunchPlan WithFrameGen(bool on) => new("victory.exe", Array.Empty<string>(),
+        on ? new Dictionary<string, string> { ["VICTORY_FRAMEGEN"] = "1" } : new Dictionary<string, string>(), ".");
+
     [Fact]
-    public void The_warm_up_is_due_once_per_program_and_only_for_the_nvidia_engine()
+    public void The_warm_up_is_due_once_per_program_only_for_nvidia_with_frame_generation()
     {
         var dir = Directory.CreateTempSubdirectory("xvoid-warm").FullName;
         var paths = new AppPaths(dir);
         var exe = Path.Combine(dir, "victory.exe");
         File.WriteAllText(exe, "build one");
         var mark = WarmUp.MarkFile(paths, exe);
+        var fg = WithFrameGen(true);
 
-        Assert.True(WarmUp.Due(new Settings(), EngineKind.Nvidia, mark));
-        Assert.False(WarmUp.Due(new Settings(), EngineKind.Amd, mark));
-        Assert.False(WarmUp.Due(new Settings { WarmUp = false }, EngineKind.Nvidia, mark));
+        Assert.True(WarmUp.Due(new Settings(), EngineKind.Nvidia, fg, mark));
+        Assert.False(WarmUp.Due(new Settings(), EngineKind.Amd, fg, mark));
+        Assert.False(WarmUp.Due(new Settings { WarmUp = false }, EngineKind.Nvidia, fg, mark));
+        // Without frame generation a first run plays at full speed: nothing to warm up.
+        Assert.False(WarmUp.Due(new Settings(), EngineKind.Nvidia, WithFrameGen(false), mark));
 
         WarmUp.Mark(mark);
-        Assert.False(WarmUp.Due(new Settings(), EngineKind.Nvidia, mark));
+        Assert.False(WarmUp.Due(new Settings(), EngineKind.Nvidia, fg, mark));
 
         // A different program (a new build) has its own mark and is due again.
         File.WriteAllText(exe, "build two");
         var next = WarmUp.MarkFile(paths, exe);
         Assert.NotEqual(mark, next);
-        Assert.True(WarmUp.Due(new Settings(), EngineKind.Nvidia, next));
+        Assert.True(WarmUp.Due(new Settings(), EngineKind.Nvidia, fg, next));
+    }
+
+    [Fact]
+    public void A_settings_file_with_frame_generation_ready_moves_to_off()
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("xvoid-v2").FullName, "settings.json");
+        File.WriteAllText(file, """{ "Version": 2, "FrameGeneration": "Ready", "Dlss": "Balanced" }""");
+        var s = Settings.Load(file);
+        Assert.Equal(FrameGeneration.Off, s.FrameGeneration);
+        Assert.Equal(DlssMode.Balanced, s.Dlss);
+        // Chosen again on this version, it stays.
+        s.FrameGeneration = FrameGeneration.Ready;
+        s.Save(file);
+        Assert.Equal(FrameGeneration.Ready, Settings.Load(file).FrameGeneration);
     }
 
     [Fact]
