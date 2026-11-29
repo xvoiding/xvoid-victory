@@ -30,6 +30,11 @@ branches `belobug-base` and `cgbj-base`
 they were taken. The numbers under "Status of this fork" were taken on none of
 them.
 
+The NVIDIA build is named after the source it is made from (`src-` and a hash of
+`crates`, `apps`, the Cargo files, the toolchain, `scripts` and `bindings.ini`), not after the
+commit, so a release that only changes the launcher or these docs ships a byte-identical
+`victory.exe` and the launcher keeps the shaders and pipelines it already prepared.
+
 The 7900 XTX fork was tuned for **AMD RDNA 3 with 24 GB of video memory and 64 GB
 of RAM**. This one is about getting the same layer to start and stay stable on
 **NVIDIA laptops with 8 GB of video memory and 32 GB of RAM** (the target is an
