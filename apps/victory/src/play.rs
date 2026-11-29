@@ -688,7 +688,25 @@ pub(crate) fn load_mfg() {
     let Some(dll) = std::env::var_os("VICTORY_MFG_UNLOCKER_DLL").filter(|v| !v.is_empty()).map(PathBuf::from) else {
         return;
     };
-    match victory_hle::streamline::load_mod("MFG Unlocker (F1, MFG UNLOCKER)", &dll) {
+    load_mfg_from(&dll);
+}
+
+/// `victory run`, which the launcher starts, has no `play` step to turn `VICTORY_MFG_UNLOCKER=1` into
+/// the DLL's path: with the DLL named (`VICTORY_MFG_UNLOCKER_DLL`) it is loaded, and with only the
+/// switch on it is fetched first where it is missing (as `play` does). Before Streamline loads.
+pub(crate) fn load_mfg_for_run() {
+    if std::env::var_os("VICTORY_MFG_UNLOCKER_DLL").is_some_and(|v| !v.is_empty()) {
+        return load_mfg();
+    }
+    if std::env::var("VICTORY_MFG_UNLOCKER").is_ok_and(|v| v.trim() == "1")
+        && let Some(dll) = mfg_dll()
+    {
+        load_mfg_from(&dll);
+    }
+}
+
+fn load_mfg_from(dll: &Path) {
+    match victory_hle::streamline::load_mod("MFG Unlocker (F1, MFG UNLOCKER)", dll) {
         Ok(()) => println!("MFG Unlocker loaded ({}). Backspace opens its menu.", dll.display()),
         Err(code) => println!("MFG Unlocker did not load (Windows error {code}): running without it."),
     }

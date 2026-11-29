@@ -544,6 +544,9 @@ fn main() -> Result<()> {
             title_args,
         } => {
             victory_hle::runtime::set_title_args(title_args);
+            // The launcher starts `run`, not `play`: MFG Unlocker (VICTORY_MFG_UNLOCKER=1) is loaded here, before Streamline.
+            #[cfg(windows)]
+            play::load_mfg_for_run();
             run::run(&exe, unimplemented, strict, execute, console)
         }
         #[cfg(all(windows, feature = "diagnostics"))]
