@@ -13,8 +13,11 @@ public enum TextureMemory { Auto, MoreRoom, Engine }
 /// </summary>
 public static class TextureRoom
 {
-    /// <summary>The system's budget for a card, as a share of its memory (an 8 GB laptop card showed 6.9 to 7.2 GB).</summary>
-    public const double BudgetShare = 0.86;
+    /// <summary>
+    /// The system's budget for a card, as a share of its memory when the real one is not known yet: an 8 GB laptop card showed
+    /// 7.2 GB when nothing else used it and 6.7 GB with other programs on it, so the low end is taken.
+    /// </summary>
+    public const double BudgetShare = 0.82;
     public const int DlssMb = 900, FrameGenReadyMb = 1200, FrameGenOnMb = 1800, MarginMb = 400, MoreRoomMb = 600;
 
     /// <summary>What the engine's own launcher sets: 80 with frame generation on, 86 ready, nothing otherwise.</summary>
@@ -24,16 +27,18 @@ public static class TextureRoom
     /// The percent to set, or null to leave the engine's own. <paramref name="frameGenX"/> is null with frame generation off,
     /// 0 ready, 2 on. A card with room to spare keeps the engine's value: this only ever lowers it.
     /// </summary>
-    public static int? Percent(TextureMemory mode, double? vramGb, bool dlss, int? frameGenX)
+    public static int? Percent(TextureMemory mode, double? vramGb, bool dlss, int? frameGenX, int knownBudgetMb = 0)
     {
         var engine = EngineDefault(frameGenX);
-        if (!dlss || mode == TextureMemory.Engine || vramGb is not > 0) return engine;
+        // The engine's own figure for the card's budget, learned from its last run, beats a guess from the card's size.
+        double? budgetMb = knownBudgetMb >= 1500 ? knownBudgetMb : vramGb is > 0 ? vramGb.Value * 1024 * BudgetShare : null;
+        if (!dlss || mode == TextureMemory.Engine || budgetMb is not > 0) return engine;
 
         var reserve = DlssMb + MarginMb + (mode == TextureMemory.MoreRoom ? MoreRoomMb : 0)
             + (frameGenX is null ? 0 : frameGenX > 0 ? FrameGenOnMb : FrameGenReadyMb);
-        var budget = vramGb.Value * 1024 * BudgetShare;
+        var budget = budgetMb.Value;
         var auto = (int)Math.Floor(100 * (budget - reserve) / budget);
-        auto = Math.Clamp(auto, 50, 97);
+        auto = Math.Clamp(auto, 35, 97);
         // Without a value the engine uses 90 (or a line of its own on big cards): only lower what it would do.
         return auto >= (engine ?? 90) ? engine : auto;
     }

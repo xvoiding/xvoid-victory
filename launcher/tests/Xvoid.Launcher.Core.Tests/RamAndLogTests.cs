@@ -119,12 +119,13 @@ public sealed class TextureRoomAndBackupTests : IDisposable
     [Fact]
     public void An_8_GB_card_gets_room_for_dlss_and_frame_generation()
     {
-        // budget 8 * 1024 * 0.86 = 7045 MB
-        Assert.Equal(81, TextureRoom.Percent(TextureMemory.Auto, 8, true, null));   // DLSS: 900 + 400 reserved
-        Assert.Equal(64, TextureRoom.Percent(TextureMemory.Auto, 8, true, 0));      // ready: + 1200
-        Assert.Equal(55, TextureRoom.Percent(TextureMemory.Auto, 8, true, 2));      // on: + 1800
-        Assert.Equal(73, TextureRoom.Percent(TextureMemory.MoreRoom, 8, true, null)); // + 600
-        Assert.Equal(50, TextureRoom.Percent(TextureMemory.MoreRoom, 8, true, 2));  // never under 50
+        // budget guessed as 8 * 1024 * 0.82 = 6717 MB (the card showed 7188 idle and 6693 with other programs on it)
+        Assert.Equal(80, TextureRoom.Percent(TextureMemory.Auto, 8, true, null));   // DLSS: 900 + 400 reserved
+        Assert.Equal(62, TextureRoom.Percent(TextureMemory.Auto, 8, true, 0));      // ready: + 1200
+        Assert.Equal(53, TextureRoom.Percent(TextureMemory.Auto, 8, true, 2));      // on: + 1800
+        Assert.Equal(71, TextureRoom.Percent(TextureMemory.MoreRoom, 8, true, null)); // + 600
+        Assert.Equal(44, TextureRoom.Percent(TextureMemory.MoreRoom, 8, true, 2));
+        Assert.Equal(35, TextureRoom.Percent(TextureMemory.MoreRoom, 4, true, 2));  // never under 35
     }
 
     [Fact]
@@ -135,7 +136,7 @@ public sealed class TextureRoomAndBackupTests : IDisposable
         Assert.Equal(86, TextureRoom.Percent(TextureMemory.Auto, 24, true, 0));
         Assert.Null(TextureRoom.Percent(TextureMemory.Auto, 16, true, null));
         // A 16 GB card with frame generation on is just under the engine's 80, so it gets the smaller number it needs.
-        Assert.Equal(77, TextureRoom.Percent(TextureMemory.Auto, 16, true, 2));
+        Assert.Equal(76, TextureRoom.Percent(TextureMemory.Auto, 16, true, 2));
         Assert.Equal(80, TextureRoom.Percent(TextureMemory.Engine, 8, true, 2));
         Assert.Null(TextureRoom.Percent(TextureMemory.Engine, 8, true, null));
     }
@@ -146,6 +147,11 @@ public sealed class TextureRoomAndBackupTests : IDisposable
         Assert.Null(TextureRoom.Percent(TextureMemory.Auto, 8, false, null));
         Assert.Equal(80, TextureRoom.Percent(TextureMemory.Auto, null, true, 2));   // unknown card: the engine's own number
         Assert.Equal(80, TextureRoom.Percent(TextureMemory.Auto, 0, true, 2));
+        // The engine's own budget, once a run has logged it, sizes the room even when Windows does not say how big the card is.
+        Assert.Equal(53, TextureRoom.Percent(TextureMemory.Auto, null, true, 2, 6693));   // this PC's run: a budget of 6693 MB
+        Assert.Equal(53, TextureRoom.Percent(TextureMemory.Auto, 0, true, 2, 6693));
+        Assert.Equal(80, TextureRoom.Percent(TextureMemory.Engine, null, true, 2, 6693));
+        Assert.Equal(80, TextureRoom.Percent(TextureMemory.Auto, null, true, 2, 400));    // a nonsense budget is ignored
     }
 
     // ---- DLSS health, from the lines this PC's 74-minute run printed
@@ -172,6 +178,15 @@ public sealed class TextureRoomAndBackupTests : IDisposable
         Assert.Equal(0.75, over.OverBudget);
         Assert.Equal(1.0, over.Upscalings);
         Assert.True(LogParser.IsDlssOutOfVram("WARN victory_gpu::streamline: DLSS: Streamline recorded an upscaling with the card's memory past its budget (warning: out of VRAM, 39): DLSS goes on"));
+    }
+
+    [Fact]
+    public void The_cards_memory_budget_is_read_from_the_engines_lines()
+    {
+        Assert.Equal(7188, LogParser.ParseCardBudgetMb("INFO victory_gpu::host: video memory as the system counts it, right before the swap chain is made: the card's own: budget 7188 MB, in use 77 MB, 3722 MB could still be reserved, 0 MB reserved; the PC's shared with the card: budget 15467 MB, in use 209 MB"));
+        Assert.Equal(6693, LogParser.ParseCardBudgetMb("INFO victory_gpu::host: the texture queue's room: 7773 MB in use - 68 MB free in texture blocks + 0 MB kept for card copies of title buffers + 563 MB kept for render targets = 8268 MB against a line of 5354 MB (80.0 % of a budget of 6693 MB; 5098 MB after face headroom)"));
+        Assert.Null(LogParser.ParseCardBudgetMb("INFO victory_gpu::host: 6.4 fps, 156.2 ms/frame"));
+        Assert.Null(LogParser.ParseCardBudgetMb("the card's own: budget 12 MB"));
     }
 
     [Fact]

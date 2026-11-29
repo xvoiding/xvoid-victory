@@ -305,11 +305,18 @@ public class PlansTests
     public void Nvidia_on_an_8_GB_card_sizes_the_texture_room_so_dlss_and_frame_generation_fit()
     {
         var s = Configured(); s.FrameGeneration = FrameGeneration.On2x; s.Dlss = DlssMode.Performance;   // Laptop() is 8 GB, TextureMemory is Auto
-        Assert.Equal("55", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        Assert.Equal("53", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
         s.TextureMemory = TextureMemory.MoreRoom;
-        Assert.Equal("50", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        Assert.Equal("44", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
         s.FrameGeneration = FrameGeneration.Off;
-        Assert.Equal("73", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        Assert.Equal("71", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        // The budget the engine logged in an earlier run wins over a guess from the card's size, and is there when the size is not.
+        s.TextureMemory = TextureMemory.Auto; s.FrameGeneration = FrameGeneration.On2x; s.CardBudgetMb = 6693;
+        Assert.Equal("53", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        var unknown = Laptop(vram: null);
+        Assert.Equal("53", Play(s, unknown, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        s.CardBudgetMb = 0;
+        Assert.Equal("80", Play(s, unknown, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
     }
 
     [Fact]
@@ -333,7 +340,7 @@ public class PlansTests
         s.TextureMemory = TextureMemory.Auto;
         var auto = Play(s, paths: WithStreamline()).Environment;
         Assert.False(auto.ContainsKey("VICTORY_FRAMEGEN"));
-        Assert.Equal("81", auto["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        Assert.Equal("80", auto["VICTORY_TEXTURE_ROOM_PERCENT"]);
     }
 
     [Fact]

@@ -25,6 +25,8 @@ public sealed class EngineProcess : IDisposable
     public bool PipelinesRefused => _refused;
     /// <summary>The least free physical RAM, in MB, that the engine or the game's crash report named during this run.</summary>
     public double? MinFreeRamMb { get; private set; }
+    /// <summary>The lowest memory budget, in MB, the system gave the card during this run (it falls when other programs use the card).</summary>
+    public int? MinCardBudgetMb { get; private set; }
 
     // DLSS and frame generation, from the engine's once-a-second lines (read on the pool's threads, polled by the page).
     long _dlssTotal, _frameGenShown;
@@ -140,6 +142,7 @@ public sealed class EngineProcess : IDisposable
             else if (LogParser.IsDlssOutOfVram(line)) Interlocked.Increment(ref _outOfVram);
         }
         if (LogParser.ParseFreeRamMb(line) is { } free && (MinFreeRamMb is null || free < MinFreeRamMb)) MinFreeRamMb = free;
+        if (LogParser.ParseCardBudgetMb(line) is { } budget && (MinCardBudgetMb is null || budget < MinCardBudgetMb)) MinCardBudgetMb = budget;
 
         if (LogParser.ParseFrame(line) is { } f)
         {

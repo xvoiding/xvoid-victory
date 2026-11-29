@@ -179,9 +179,10 @@ public sealed class SettingsViewModel : ObservableObject
             if (S.Dlss == DlssMode.Off || !_app.Paths.HasStreamline) return "Only matters with DLSS on.";
             var vram = _app.System.BestGpu?.VramGb;
             var fg = S.FrameGeneration == FrameGeneration.Off ? (int?)null : S.FrameGeneration == FrameGeneration.On2x ? 2 : 0;
-            var now = TextureRoom.Percent(S.TextureMemory, vram, true, fg);
+            var now = TextureRoom.Percent(S.TextureMemory, vram, true, fg, S.CardBudgetMb);
             var engine = TextureRoom.EngineDefault(fg);
-            var card = vram is > 0 ? $"{_app.System.BestGpu!.Name}, {vram:0.#} GB" : "this card";
+            var card = S.CardBudgetMb >= 1500 ? $"your card (the engine saw a {S.CardBudgetMb / 1024.0:0.0} GB budget)"
+                : vram is > 0 ? $"{_app.System.BestGpu!.Name}, {vram:0.#} GB" : "this card, which is not known until the game has run once";
             return now is null
                 ? $"For {card}: the engine's own amount (nothing is held back beyond its defaults)."
                 : $"For {card}: textures may fill {now}% of the card's memory budget" + (engine is { } e && e != now ? $" (the engine's own is {e}%)." : ".");

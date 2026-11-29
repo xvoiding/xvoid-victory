@@ -189,7 +189,7 @@ public static class Plans
             }
             // Frame generation takes 1.5 to 2 GB of the card's memory and DLSS some too, which the layer otherwise fills with
             // textures. The engine's own 80 (on) and 86 (ready) suit a big card; a small one is sized to its memory (TextureRoom).
-            if (TextureRoom.Percent(s.TextureMemory, sys.BestGpu?.VramGb, true, s.FrameGeneration == FrameGeneration.Off ? null : framegen) is { } room)
+            if (TextureRoom.Percent(s.TextureMemory, sys.BestGpu?.VramGb, true, s.FrameGeneration == FrameGeneration.Off ? null : framegen, s.CardBudgetMb) is { } room)
                 env["VICTORY_TEXTURE_ROOM_PERCENT"] = room.ToString();
         }
 

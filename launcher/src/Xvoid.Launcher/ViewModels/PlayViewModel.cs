@@ -219,10 +219,19 @@ public sealed class PlayViewModel : ObservableObject
         }
         State = PlayState.Exited;
         BackUpSaves();
+        LearnCardBudget(p);
         Advice = ExitAdvice.Explain(code, p.AllocationFailed, p.PipelinesRefused, p.MinFreeRamMb);
         Refresh();
         p.Dispose();
         _process = null;
+    }
+
+    /// <summary>Keeps the card's memory budget the engine saw, which sizes the texture room (Settings > Texture memory) from the next start.</summary>
+    void LearnCardBudget(EngineProcess p)
+    {
+        if (p.MinCardBudgetMb is not { } budget || budget == _app.Settings.CardBudgetMb) return;
+        _app.Settings.CardBudgetMb = budget;
+        _app.Save();
     }
 
     public void StopIfRunning() { CancelWarmUp(); _process?.Stop(); }

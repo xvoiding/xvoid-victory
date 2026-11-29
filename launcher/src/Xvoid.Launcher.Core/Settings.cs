@@ -75,6 +75,11 @@ public sealed class Settings
     /// <summary>How much of the card's memory textures may fill, against DLSS and frame generation (see TextureRoom).</summary>
     public TextureMemory TextureMemory { get; set; } = TextureMemory.Auto;
     /// <summary>
+    /// The card's memory budget in MB as the engine logged it in the last run that got far enough to say (0: not known yet). Windows
+    /// does not always report a card's memory to the registry, and the engine's own number is the one its texture room is a share of.
+    /// </summary>
+    public int CardBudgetMb { get; set; }
+    /// <summary>
     /// With frame generation ready or on, a new victory.exe runs at a flat ~14 fps on its first start and normally from then on
     /// (the engine's own notes), so the launcher plays a build once for a few seconds in the world, closes it and starts it again.
     /// </summary>

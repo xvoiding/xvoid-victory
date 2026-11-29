@@ -120,6 +120,19 @@ public static partial class LogParser
         return null;
     }
 
+    // "video memory as the system counts it, ...: the card's own: budget 7188 MB, in use 77 MB, ..." and
+    // "the texture queue's room: ... (80.0 % of a budget of 6693 MB; ...".
+    [GeneratedRegex(@"(?:the card's own: budget|% of a budget of) (?<mb>\d{3,6}) MB")]
+    private static partial Regex CardBudget();
+
+    /// <summary>The memory budget, in MB, that the system gives the card, as the engine logs it (it moves with what else uses the card).</summary>
+    public static int? ParseCardBudgetMb(string line)
+    {
+        if (!line.Contains("budget", StringComparison.Ordinal)) return null;
+        var m = CardBudget().Match(line);
+        return m.Success && int.Parse(m.Groups["mb"].Value) is >= 1500 and var mb ? mb : null;
+    }
+
     public static DlssFrameStat? ParseDlssFrame(string line)
     {
         if (!line.Contains("DLSS per frame", StringComparison.Ordinal)) return null;
