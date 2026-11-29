@@ -38,6 +38,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.kind }}
+      - name: Name the build after the engine's source
+        if: matrix.kind == 'nvidia'
+        shell: bash
+        # The build script bakes the commit into victory.exe when nothing names the build, so a commit that only touched the launcher
+        # or the docs gave a different program, and the launcher then asked for shaders and pipelines to be prepared again. The name
+        # is a hash of the trees that make the program instead (the checked-out ones are the same bytes in every commit that has them).
+        run: |
+          src=$(printf '%s' "$(git rev-parse HEAD:crates)" "$(git rev-parse HEAD:apps)" "$(git rev-parse HEAD:Cargo.lock)" "$(git rev-parse HEAD:Cargo.toml)" "$(git rev-parse HEAD:rust-toolchain.toml)" "$(git rev-parse HEAD:scripts)" "$(git rev-parse HEAD:bindings.ini)" | sha1sum | cut -c1-8)
+          echo "VICTORY_BUILD_NAME=src-$src" >> "$GITHUB_ENV"
+          echo "engine build name: src-$src"
       - name: Build the engine
         env:
           # link.exe stamps the build time (and a PDB identity) into every program, so the same code came out as a different
