@@ -117,6 +117,15 @@ public class ScriptHookTests
     }
 
     [Fact]
+    public void The_installer_names_the_visual_studio_generator_instead_of_leaving_it_to_cmake()
+    {
+        // A MinGW CMake on the PATH defaults to Ninja, which cannot take -A x64 and finds no compiler.
+        var script = ScriptHookVi.InstallerScript();
+        Assert.Contains("'-G', $generator, '-A', 'x64'", script);
+        Assert.Contains("'Visual Studio 17 2022'", script);
+    }
+
+    [Fact]
     public void The_installer_is_written_with_a_byte_order_mark()
     {
         var dir = Directory.CreateTempSubdirectory("xvoid-script").FullName;

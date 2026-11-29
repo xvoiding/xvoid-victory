@@ -69,12 +69,30 @@ try {
     }
     Note "Visual Studio: $vs"
 
-    $cmake = (Get-Command cmake -ErrorAction SilentlyContinue)
-    if ($cmake) { $cmake = $cmake.Source } else {
-        $bundled = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
-        if (Test-Path -LiteralPath $bundled) { $cmake = $bundled }
+    # The generator is named outright: left to itself CMake takes whatever its own build defaults to (a MinGW CMake
+    # on the PATH picks Ninja, which cannot take the x64 platform and has no compiler here).
+    $vsVersion = (& $vswhere -latest -products '*' -requires 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' -property installationVersion | Select-Object -First 1)
+    $generator = switch ([int]($vsVersion.Split('.')[0])) {
+        18 { 'Visual Studio 18 2026' }
+        17 { 'Visual Studio 17 2022' }
+        16 { 'Visual Studio 16 2019' }
+        default { throw "Visual Studio $vsVersion is not one this knows. Visual Studio 2022 or newer is needed." }
     }
-    if (-not $cmake) { throw 'CMake was not found. Install it (winget install Kitware.CMake), then run this again.' }
+    Note "Generator: $generator"
+
+    # A CMake that knows that generator: Visual Studio's own, Kitware's, then any on the PATH (MinGW builds included).
+    $candidates = @(
+        (Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'),
+        (Join-Path $env:ProgramFiles 'CMake\bin\cmake.exe')
+    )
+    foreach ($found in @(Get-Command cmake -All -ErrorAction SilentlyContinue)) { $candidates += $found.Source }
+    $cmake = $null
+    foreach ($candidate in $candidates) {
+        if (-not $candidate -or -not (Test-Path -LiteralPath $candidate)) { continue }
+        $help = (& $candidate --help) -join "`n"
+        if ($help.Contains($generator)) { $cmake = $candidate; break }
+    }
+    if (-not $cmake) { throw "No CMake that can make a '$generator' project was found. Install Kitware's (winget install Kitware.CMake), then run this again." }
     Note "CMake: $cmake"
 
     Step "Fetching ScriptHook VI at $($Commit.Substring(0, 7))"
@@ -103,7 +121,16 @@ try {
     Step 'Building (a few minutes the first time)'
     $buildDir = Join-Path $Work 'build'
     $dist = Join-Path $Work 'dist'
-    Run $cmake @('-S', $Work, '-B', $buildDir, '-A', 'x64')
+    # A folder left by a run with another generator cannot be reused by CMake.
+    $cache = Join-Path $buildDir 'CMakeCache.txt'
+    if (Test-Path -LiteralPath $cache) {
+        $previous = Select-String -LiteralPath $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=(.*)$' | Select-Object -First 1
+        if ((-not $previous) -or ($previous.Matches[0].Groups[1].Value -ne $generator)) {
+            Note 'removing the build folder an earlier run left with another generator'
+            Remove-Item -LiteralPath $buildDir -Recurse -Force
+        }
+    }
+    Run $cmake @('-S', $Work, '-B', $buildDir, '-G', $generator, '-A', 'x64')
     Run $cmake @('--build', $buildDir, '--config', 'Release')
     if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
     Run $cmake @('--install', $buildDir, '--config', 'Release', '--prefix', $dist)
