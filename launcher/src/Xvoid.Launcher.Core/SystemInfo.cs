@@ -49,18 +49,19 @@ public static class SystemInfo
 
     const double GiB = 1024.0 * 1024 * 1024;
 
+    /// <summary>RAM and commit (RAM plus paging file), total and still free, in GB; zeros when the read fails or off Windows.</summary>
+    public static (double Ram, double RamFree, double Commit, double CommitFree) ReadMemory()
+    {
+        if (!OperatingSystem.IsWindows()) return default;
+        var m = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        return GlobalMemoryStatusEx(ref m)
+            ? (m.TotalPhys / GiB, m.AvailPhys / GiB, m.TotalPageFile / GiB, m.AvailPageFile / GiB)
+            : default;
+    }
+
     public static SystemSnapshot Read(string? cacheFolder = null)
     {
-        double ram = 0, ramFree = 0, commit = 0, commitFree = 0;
-        if (OperatingSystem.IsWindows())
-        {
-            var m = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-            if (GlobalMemoryStatusEx(ref m))
-            {
-                ram = m.TotalPhys / GiB; ramFree = m.AvailPhys / GiB;
-                commit = m.TotalPageFile / GiB; commitFree = m.AvailPageFile / GiB;
-            }
-        }
+        var (ram, ramFree, commit, commitFree) = ReadMemory();
         double? disk = null;
         try
         {

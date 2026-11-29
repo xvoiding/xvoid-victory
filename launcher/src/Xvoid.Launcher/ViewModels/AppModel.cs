@@ -15,6 +15,7 @@ public sealed class AppModel : ObservableObject
     public AppModel()
     {
         Paths.EnsureCreated();
+        LogHygiene.CapFile(Path.Combine(Paths.Logs, "launcher-crash.txt"));
         Settings = Settings.Load(Paths.SettingsFile);
         Engines = new EngineManager(Paths);
         UpgradePreparedMarks();

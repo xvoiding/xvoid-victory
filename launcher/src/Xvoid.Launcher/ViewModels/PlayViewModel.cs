@@ -10,11 +10,13 @@ public sealed class PlayViewModel : ObservableObject
     readonly AppModel _app;
     readonly LogsViewModel _logs;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    // While idle, the free RAM is looked at every few seconds so the warning is current when Play is pressed.
+    readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(5) };
     EngineProcess? _process;
 
     PlayState _state;
-    string _fps = "-", _ms = "-", _draws = "-", _memory = "-", _commit = "-";
-    string? _notice, _advice;
+    string _fps = "-", _ms = "-", _draws = "-", _memory = "-", _commit = "-", _ramFree = "-";
+    string? _notice, _advice, _ramWarning;
     // The first-start warm-up (WarmUp): the mark to write once the build has played for WarmUp.Seconds, when counting began,
     // and whether the next exit is ours (a restart) and not the person's.
     string? _warmMark;
@@ -28,8 +30,11 @@ public sealed class PlayViewModel : ObservableObject
         PlayCommand = new RelayCommand(Start, () => State != PlayState.Running && _app.NotReadyReason() is null);
         StopCommand = new RelayCommand(() => { CancelWarmUp(); _process?.Stop(); }, () => State == PlayState.Running);
         _timer.Tick += (_, _) => Poll();
+        _idle.Tick += (_, _) => { if (State != PlayState.Running) RefreshRam(); };
         _app.EngineChanged += Refresh;
         Refresh();
+        RefreshRam();
+        _idle.Start();
     }
 
     public RelayCommand PlayCommand { get; }
@@ -56,6 +61,11 @@ public sealed class PlayViewModel : ObservableObject
     public string Draws { get => _draws; private set => Set(ref _draws, value); }
     public string Memory { get => _memory; private set => Set(ref _memory, value); }
     public string CommitLeft { get => _commit; private set => Set(ref _commit, value); }
+    /// <summary>Physical RAM Windows has free right now, in GB.</summary>
+    public string RamFree { get => _ramFree; private set => Set(ref _ramFree, value); }
+    /// <summary>Set when little RAM is free before a start: the game can run out of memory while it loads.</summary>
+    public string? RamWarning { get => _ramWarning; private set { if (Set(ref _ramWarning, value)) Raise(nameof(HasRamWarning)); } }
+    public bool HasRamWarning => RamWarning is not null;
     /// <summary>What stands in the way of Play, or a hint about preparing first.</summary>
     public string? Notice { get => _notice; private set { if (Set(ref _notice, value)) Raise(nameof(HasNotice)); } }
     public bool HasNotice => Notice is not null;
@@ -75,8 +85,19 @@ public sealed class PlayViewModel : ObservableObject
         PlayCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>Reads free RAM; when it is low, names the programs holding the most. Not while the game runs (it holds the RAM then).</summary>
+    void RefreshRam()
+    {
+        var m = SystemInfo.ReadMemory();
+        RamFree = m.Ram > 0 ? $"{m.RamFree:0.0}" : "-";
+        if (RamCheck.Level(m.Ram, m.RamFree) == RamLevel.Fine) { RamWarning = null; return; }
+        var framegen = _app.Kind == EngineKind.Nvidia && _app.Settings.FrameGeneration != FrameGeneration.Off;
+        RamWarning = RamCheck.Evaluate(m.Ram, m.RamFree, RamCheck.ReadHogs(), framegen)?.Text;
+    }
+
     void Start()
     {
+        RefreshRam();
         var enginePath = _app.EnginePath!;
         var kind = _app.Kind;
         // Mouse and keyboard: the engine's default keys are put in the launcher's folder the first time.
@@ -107,6 +128,7 @@ public sealed class PlayViewModel : ObservableObject
         }
         _process = p;
         State = PlayState.Running;
+        RamWarning = null;
         Raise(nameof(IsWarmingUp));
         _timer.Start();
     }
@@ -150,7 +172,10 @@ public sealed class PlayViewModel : ObservableObject
             Draws = f.Draws is { } d ? $"{d:N0}" : "-";
         }
         if (p.PrivateGb() is { } priv) Memory = $"{priv:0.0}";
-        if (p.LastMemory?.CommitLeftGb is { } left) CommitLeft = $"{left:0.0}";
+        // Read by the launcher itself: the engine's own "memory:" line is not printed by every build.
+        var now = SystemInfo.ReadMemory();
+        if (now.Ram > 0) { RamFree = $"{now.RamFree:0.0}"; CommitLeft = $"{now.CommitFree:0.0}"; }
+        else if (p.LastMemory?.CommitLeftGb is { } left) CommitLeft = $"{left:0.0}";
     }
 
     void OnExited(EngineProcess p, int code)
@@ -168,7 +193,7 @@ public sealed class PlayViewModel : ObservableObject
             return;
         }
         State = PlayState.Exited;
-        Advice = ExitAdvice.Explain(code, p.AllocationFailed, p.PipelinesRefused);
+        Advice = ExitAdvice.Explain(code, p.AllocationFailed, p.PipelinesRefused, p.MinFreeRamMb);
         Refresh();
         p.Dispose();
         _process = null;

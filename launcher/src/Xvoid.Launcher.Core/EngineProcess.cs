@@ -23,6 +23,8 @@ public sealed class EngineProcess : IDisposable
     public int? ExitCode { get; private set; }
     public bool AllocationFailed => _allocationFailed;
     public bool PipelinesRefused => _refused;
+    /// <summary>The least free physical RAM, in MB, that the engine or the game's crash report named during this run.</summary>
+    public double? MinFreeRamMb { get; private set; }
     public FrameStat? LastFrame { get; private set; }
     public MemoryStat? LastMemory { get; private set; }
 
@@ -112,6 +114,7 @@ public sealed class EngineProcess : IDisposable
 
         if (LogParser.IsAllocationFailure(line)) _allocationFailed = true;
         if (LogParser.IsPipelineRefused(line)) _refused = true;
+        if (LogParser.ParseFreeRamMb(line) is { } free && (MinFreeRamMb is null || free < MinFreeRamMb)) MinFreeRamMb = free;
 
         if (LogParser.ParseFrame(line) is { } f)
         {

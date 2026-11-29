@@ -199,6 +199,7 @@ public partial class App : Application
             var paths = new AppPaths();
             paths.EnsureCreated();
             var file = Path.Combine(paths.Logs, "launcher-crash.txt");
+            LogHygiene.CapFile(file);
             File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{ex}\n\n");
             return file;
         }

@@ -39,7 +39,19 @@ jobs:
         with:
           key: ${{ matrix.kind }}
       - name: Build the engine
+        env:
+          # link.exe stamps the build time (and a PDB identity) into every program, so the same code came out as a different
+          # victory.exe on every release. /Brepro makes both a hash of the contents. The launcher remembers translated shaders and
+          # built pipelines against a hash of victory.exe, so an engine that is the same code keeps them. The toolchain is pinned
+          # in rust-toolchain.toml and the checkout path is the runner's, so nothing else differs between two builds of one commit.
+          RUSTFLAGS: -C link-arg=/Brepro
         run: cargo build --locked --release -p victory
+      - name: Program hash
+        shell: pwsh
+        # Two builds of one commit print the same hash here (the first 16 hex digits are what the launcher goes by).
+        run: |
+          $h = (Get-FileHash target/release/victory.exe -Algorithm SHA256).Hash.ToLower()
+          "victory.exe sha256 $h (launcher stamp exe:$($h.Substring(0,16)))"
       - name: Package
         shell: pwsh
         env:

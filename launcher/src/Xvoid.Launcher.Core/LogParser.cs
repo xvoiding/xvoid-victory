@@ -47,6 +47,14 @@ public static partial class LogParser
     [GeneratedRegex(@"memory allocation of (?<n>\d+) bytes failed")]
     private static partial Regex Oom();
 
+    // "host memory pressure: ... physical_free_mib=13 available_commit_mib=51870 ..."
+    [GeneratedRegex(@"physical_free_mib=(?<mb>\d+)")]
+    private static partial Regex PhysicalFree();
+
+    // The game's own crash report: "parameter `system.memory.free`, value: `1642520`" (KB).
+    [GeneratedRegex(@"`system\.memory\.free`, value: `(?<kb>\d+)`")]
+    private static partial Regex ReportFree();
+
     public static string Clean(string line) => Ansi().Replace(line, "").TrimEnd();
 
     public static FrameStat? ParseFrame(string line)
@@ -89,6 +97,14 @@ public static partial class LogParser
         Warm().Match(line) is { Success: true } m
             ? new WarmProgress(int.Parse(m.Groups["done"].Value), int.Parse(m.Groups["total"].Value), int.Parse(m.Groups["s"].Value))
             : null;
+
+    /// <summary>Free physical RAM in MB, from the engine's memory-pressure line or the game's crash report; null for any other line.</summary>
+    public static double? ParseFreeRamMb(string line)
+    {
+        if (PhysicalFree().Match(line) is { Success: true } a) return double.Parse(a.Groups["mb"].Value);
+        if (ReportFree().Match(line) is { Success: true } b) return double.Parse(b.Groups["kb"].Value) / 1024.0;
+        return null;
+    }
 
     public static bool IsAllocationFailure(string line) => Oom().IsMatch(line);
 
