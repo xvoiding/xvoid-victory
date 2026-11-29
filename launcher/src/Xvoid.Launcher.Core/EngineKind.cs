@@ -24,14 +24,19 @@ public static class EngineKinds
         _ => system?.BestGpu?.Vendor == GpuVendor.Amd ? EngineKind.Amd : EngineKind.Nvidia,
     };
 
-    /// <summary>RTX 40 and 50 cards run DLSS frame generation; older cards do not (the engine says so at the start).</summary>
-    public static bool HasDlssFrameGeneration(string gpuName)
+    /// <summary>The series of a GeForce RTX name ("rtx 4060" is 40, "rtx 5070 ti" 50), or null: "rtx a2000" has no digits first.</summary>
+    static int? RtxSeries(string gpuName)
     {
         var d = gpuName.ToLowerInvariant();
         var at = d.IndexOf("rtx ", StringComparison.Ordinal);
-        if (at < 0) return false;
+        if (at < 0) return null;
         var digits = new string(d.Skip(at + 4).SkipWhile(char.IsWhiteSpace).TakeWhile(char.IsDigit).ToArray());
-        // "rtx 4060" -> 40, "rtx 5070 ti" -> 50; "rtx a2000" has no digits first and is not counted.
-        return digits.Length >= 4 && int.TryParse(digits[..2], out var series) && series >= 40;
+        return digits.Length >= 4 && int.TryParse(digits[..2], out var series) ? series : null;
     }
+
+    /// <summary>RTX 40 and 50 cards run DLSS frame generation; older cards do not (the engine says so at the start).</summary>
+    public static bool HasDlssFrameGeneration(string gpuName) => RtxSeries(gpuName) >= 40;
+
+    /// <summary>RTX 20 and 30 cards: DLSS runs, DLSS frame generation only with the MFG Unlocker.</summary>
+    public static bool IsRtx20Or30(string gpuName) => RtxSeries(gpuName) is >= 20 and < 40;
 }

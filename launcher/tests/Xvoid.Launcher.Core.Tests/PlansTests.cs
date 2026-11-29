@@ -239,6 +239,37 @@ public class PlansTests
         Assert.False(env.ContainsKey("VICTORY_RENDER_1080P"));
     }
 
+    [Theory]
+    [InlineData(FrameGeneration.On2x, "2")]
+    [InlineData(FrameGeneration.On3x, "3")]
+    [InlineData(FrameGeneration.On4x, "4")]
+    [InlineData(FrameGeneration.On6x, "6")]
+    public void Nvidia_frame_generation_starts_with_the_number_chosen(FrameGeneration chosen, string times)
+    {
+        var s = Configured(); s.FrameGeneration = chosen; s.TextureMemory = TextureMemory.Engine;
+        var env = Play(s, paths: WithStreamline()).Environment;
+        Assert.Equal("1", env["VICTORY_FRAMEGEN"]);
+        Assert.Equal(times, env["VICTORY_FRAMEGEN_X"]);
+        Assert.Equal(times, env["VICTORY_MENU_FRAMEGEN"]);
+        // On from the start, so F1 in the game can change it without a restart: the room is the on figure, not ready's.
+        Assert.Equal("80", env["VICTORY_TEXTURE_ROOM_PERCENT"]);
+    }
+
+    [Fact]
+    public void The_mfg_unlocker_is_asked_for_only_with_frame_generation_on()
+    {
+        var s = Configured(); s.FrameGeneration = FrameGeneration.On4x; s.MfgUnlocker = true;
+        Assert.Equal("1", Play(s, paths: WithStreamline()).Environment["VICTORY_MFG_UNLOCKER"]);
+        s.FrameGeneration = FrameGeneration.Ready;
+        Assert.Equal("1", Play(s, paths: WithStreamline()).Environment["VICTORY_MFG_UNLOCKER"]);
+        s.FrameGeneration = FrameGeneration.Off;
+        Assert.False(Play(s, paths: WithStreamline()).Environment.ContainsKey("VICTORY_MFG_UNLOCKER"));
+        s.FrameGeneration = FrameGeneration.On3x; s.MfgUnlocker = false;
+        Assert.False(Play(s, paths: WithStreamline()).Environment.ContainsKey("VICTORY_MFG_UNLOCKER"));
+        s.MfgUnlocker = true; s.Dlss = DlssMode.Off;
+        Assert.False(Play(s, paths: WithStreamline()).Environment.ContainsKey("VICTORY_MFG_UNLOCKER"));
+    }
+
     [Fact]
     public void Nvidia_frame_generation_ready_is_still_there_when_chosen()
     {

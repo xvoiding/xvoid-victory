@@ -934,6 +934,11 @@ mod tests {
         rtx40.adapter = "NVIDIA GeForce RTX 4070".into();
         let rtx40 = lines(rtx40, true, false);
         assert!(rtx40.contains("FRAME GEN: DLSS, SUPPORTED") && !rtx40.contains("MOD"), "{rtx40}");
+        // With MFG Unlocker loaded, a supported card is told what the mod adds (3X and up), in the notice's 52 characters.
+        let with_mod = super::super::supported_lines(true);
+        assert!(with_mod.iter().all(|l| l.len() <= 52) && with_mod[1].contains("MFG UNLOCKER") && !with_mod[1].contains("RTX 50"), "{with_mod:?}");
+        let without_mod = super::super::supported_lines(false);
+        assert!(without_mod[1].contains("RTX 50"), "{without_mod:?}");
         // A supported card can still be rejected for an OS or driver requirement (for
         // example, HAGS being disabled); do not misreport that as incompatible hardware.
         let mut rtx40_unavailable = facts(true, false, false, false);

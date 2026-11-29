@@ -22,11 +22,28 @@ public enum Resolution { Auto, P1440, P1080To1440 }
 public enum DlssMode { Off, Quality, Balanced, Performance, Dlaa, UltraPerformance }
 
 /// <summary>
-/// NVIDIA engine: DLSS frame generation, RTX 40 and newer, 2x. Off is how the engine's own launcher starts (since d4b5d51).
+/// NVIDIA engine: DLSS frame generation, RTX 40 and newer. Off is how the engine's own launcher starts (since d4b5d51).
 /// Ready makes it ready but not on, so F1 in the game switches it, but frames then go through Streamline's swap chain, which
-/// held an RTX 5070 Ti at 14 fps where it played 20 without (the engine's notes).
+/// held an RTX 5070 Ti at 14 fps where it played 20 without (the engine's notes). On2x to On6x start with that many frames shown
+/// for each one drawn; the swap chain is the same, so F1 in the game changes it (2X to 6X, or off) without a restart. More than
+/// 2x is an RTX 50 card's, or the MFG Unlocker's (<see cref="Settings.MfgUnlocker"/>). Saved by name, so new ones go at the end.
 /// </summary>
-public enum FrameGeneration { Ready, Off, On2x }
+public enum FrameGeneration { Ready, Off, On2x, On3x, On4x, On6x }
+
+public static class FrameGenerations
+{
+    /// <summary>Frames shown for each one drawn: null off, 0 ready (nothing until F1 asks), else 2 to 6.</summary>
+    public static int? Times(this FrameGeneration f) => f switch
+    {
+        FrameGeneration.Off => null,
+        FrameGeneration.Ready => 0,
+        FrameGeneration.On2x => 2,
+        FrameGeneration.On3x => 3,
+        FrameGeneration.On4x => 4,
+        FrameGeneration.On6x => 6,
+        _ => null,
+    };
+}
 
 /// <summary>What the engine told us about the GPU it runs on; the shader cache is keyed by it.</summary>
 public sealed class HostProfile
@@ -72,6 +89,12 @@ public sealed class Settings
     public Resolution Resolution { get; set; } = Resolution.Auto;
     public DlssMode Dlss { get; set; } = DlssMode.Quality;
     public FrameGeneration FrameGeneration { get; set; } = FrameGeneration.Off;
+    /// <summary>
+    /// Loads the MFG Unlocker (dashdogy's mod, fetched by the engine) at every start with frame generation on, which is what lets
+    /// 3x and up run on a card NVIDIA does not give them, and frame generation at all on an RTX 20 or 30. It loads before the
+    /// game's graphics exist, so changing it takes a restart of the game.
+    /// </summary>
+    public bool MfgUnlocker { get; set; }
     /// <summary>How much of the card's memory textures may fill, against DLSS and frame generation (see TextureRoom).</summary>
     public TextureMemory TextureMemory { get; set; } = TextureMemory.Auto;
     /// <summary>

@@ -35,7 +35,7 @@ Both repairs are offered, never applied on their own.
 | Switches Play sets | the table in the engine's own `victory play` (`apps/victory/src/play.rs`), plus the launcher's choices | the 7900 XTX fork's set (`scripts/play.ps1`) |
 | Texture levels made on demand | never, except in the Low memory preset | on cards under 12 GB |
 | Ambient light stand-in | on (the engine's default), can be turned off | off, can be turned on |
-| DLSS, frame generation | yes: needs the files from Prepare; DLSS from DLAA to ultra performance; frame generation is RTX 40 series and newer, 2x, off by default ("ready" costs frame rate). It adds shown frames, not render speed: a low frame rate before it stays choppy | no |
+| DLSS, frame generation | yes: needs the files from Prepare; DLSS from DLAA to ultra performance; frame generation is RTX 40 series and newer, off by default, with 2x, 3x, 4x and 6x to pick (a number starts the game with it on, and F1 in the game then changes it, or turns it off, without a restart; "ready" costs frame rate). More than 2x is an RTX 50 card's, or the **MFG Unlocker** switch's: dashdogy's mod, which the engine fetches (about 5 MB, checked against its author's hashes) and loads at every start with frame generation on; NVIDIA does not support it, it loads before the game's graphics exist so switching it needs a restart, and the game's log says if the card gave fewer frames than asked. It adds shown frames, not render speed: a low frame rate before it stays choppy | no |
 | Mouse and keyboard | yes (Settings, Keys; the file is `bindings.ini` in the launcher's folder, F1 in the game edits it too) | no |
 | Cache | `cache\nvidia` | `cache\amd` |
 

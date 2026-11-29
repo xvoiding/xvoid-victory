@@ -251,6 +251,8 @@ struct Functions {
 static FUNCTIONS: OnceLock<Functions> = OnceLock::new();
 static DLSS_READY: AtomicBool = AtomicBool::new(false);
 static FG_READY: AtomicBool = AtomicBool::new(false);
+/// A mod DLL ([`load_mod`], MFG Unlocker) is in this process: what it unlocks decides what the notice says.
+static MOD_LOADED: AtomicBool = AtomicBool::new(false);
 
 /// Streamline's proxies kept for frame generation: the device that made the
 /// direct queue and the queue the swap chain is made on.
@@ -460,6 +462,16 @@ pub fn notice_at_start() -> Vec<String> {
     notice_of(f, f.dlss_fg_supported, f.fsr_loaded && !f.dlss_fg_supported)
 }
 
+/// DLSS Frame Generation on a card NVIDIA supports it on: more than 2X is an RTX 50 card's, or the mod's
+/// (each line at most 52 characters, as the notice says).
+fn supported_lines(mod_loaded: bool) -> [&'static str; 2] {
+    if mod_loaded {
+        ["FRAME GEN: DLSS (F1 MENU: 2X-6X)", "3X AND UP: MFG UNLOCKER (MOD, NOT NVIDIA)"]
+    } else {
+        ["FRAME GEN: DLSS, SUPPORTED HERE (F1 MENU: 2X-6X)", "MORE THAN 2X NEEDS AN RTX 50 CARD"]
+    }
+}
+
 fn notice_of(f: &Facts, dlss_live: bool, fsr_live: bool) -> Vec<String> {
     if !f.dlss_fg_asked && !f.fsr_asked {
         return Vec::new();
@@ -489,8 +501,7 @@ fn notice_of(f: &Facts, dlss_live: bool, fsr_live: bool) -> Vec<String> {
         lines.push("FRAME GEN: DLSS, UNLOCKED BY A MOD (F1 MENU: 2X-6X)".into());
         lines.push("NVIDIA DOES NOT SUPPORT IT: IF IT FAILS, REMOVE IT".into());
     } else if dlss_live {
-        lines.push("FRAME GEN: DLSS, SUPPORTED HERE (F1 MENU: 2X-6X)".into());
-        lines.push("MORE THAN 2X NEEDS AN RTX 50 CARD".into());
+        lines.extend(supported_lines(MOD_LOADED.load(Acquire)).map(String::from));
     } else if fsr_live {
         lines.push(if no_dlss_fg {
             "USING AMD FSR 3 FRAME GEN INSTEAD: 2X AT MOST".into()
@@ -786,6 +797,7 @@ pub fn load_mod(what: &str, path: &Path) -> Result<(), u32> {
         Err(code)
     } else {
         tracing::info!(dll = %path.display(), "{what}: loaded");
+        MOD_LOADED.store(true, Release);
         Ok(())
     }
 }

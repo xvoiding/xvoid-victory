@@ -167,12 +167,36 @@ public sealed class SettingsViewModel : ObservableObject
     public bool FrameGenReady { get => S.FrameGeneration == FrameGeneration.Ready; set { if (value) SetFrameGen(FrameGeneration.Ready); } }
     public bool FrameGenOff { get => S.FrameGeneration == FrameGeneration.Off; set { if (value) SetFrameGen(FrameGeneration.Off); } }
     public bool FrameGen2x { get => S.FrameGeneration == FrameGeneration.On2x; set { if (value) SetFrameGen(FrameGeneration.On2x); } }
+    public bool FrameGen3x { get => S.FrameGeneration == FrameGeneration.On3x; set { if (value) SetFrameGen(FrameGeneration.On3x); } }
+    public bool FrameGen4x { get => S.FrameGeneration == FrameGeneration.On4x; set { if (value) SetFrameGen(FrameGeneration.On4x); } }
+    public bool FrameGen6x { get => S.FrameGeneration == FrameGeneration.On6x; set { if (value) SetFrameGen(FrameGeneration.On6x); } }
     void SetFrameGen(FrameGeneration f)
     {
         S.FrameGeneration = f;
         _app.Save();
-        foreach (var n in new[] { nameof(FrameGenReady), nameof(FrameGenOff), nameof(FrameGen2x), nameof(DlssNote), nameof(TextureNote), nameof(CommandPreview) }) Raise(n);
+        foreach (var n in new[] { nameof(FrameGenReady), nameof(FrameGenOff), nameof(FrameGen2x), nameof(FrameGen3x), nameof(FrameGen4x), nameof(FrameGen6x), nameof(DlssNote), nameof(MfgNote), nameof(TextureNote), nameof(CommandPreview) }) Raise(n);
         _changed();
+    }
+
+    /// <summary>The MFG Unlocker: loaded at a start with frame generation on (see <see cref="Settings.MfgUnlocker"/>).</summary>
+    public bool MfgUnlocker { get => S.MfgUnlocker; set { S.MfgUnlocker = value; Commit(); Raise(nameof(DlssNote)); Raise(nameof(MfgNote)); } }
+
+    /// <summary>What the unlocker does with the choices made here, on this PC's cards.</summary>
+    public string MfgNote
+    {
+        get
+        {
+            var older = _app.System.Gpus.Any(g => EngineKinds.IsRtx20Or30(g.Name));
+            var times = S.FrameGeneration.Times();
+            if (!S.MfgUnlocker)
+                return older
+                    ? "Off. This card has no DLSS frame generation of its own: without the unlocker the game uses AMD's FSR 3 frame generation, 2x at most."
+                    : "Off. NVIDIA gives an RTX 40 card 2x; 3x and up is an RTX 50 card's.";
+            if (times is null) return "On, but frame generation is off, so it will not be loaded.";
+            return "On: the game loads it at every start (the engine fetches it from its author's GitHub the first time, about 5 MB, checked against the author's hashes) and "
+                + "the F1 menu then picks 2X to 6X while you play. It is someone else's mod and NVIDIA does not support it, so how many frames your card really gives is "
+                + "up to it: the game's log says if it gave fewer than asked. Switching it on or off needs a restart of the game.";
+        }
     }
 
     public bool TextureAuto { get => S.TextureMemory == TextureMemory.Auto; set { if (value) SetTexture(TextureMemory.Auto); } }
@@ -193,7 +217,7 @@ public sealed class SettingsViewModel : ObservableObject
         {
             if (S.Dlss == DlssMode.Off || !_app.Paths.HasStreamline) return "Only matters with DLSS on.";
             var vram = _app.System.BestGpu?.VramGb;
-            var fg = S.FrameGeneration == FrameGeneration.Off ? (int?)null : S.FrameGeneration == FrameGeneration.On2x ? 2 : 0;
+            var fg = S.FrameGeneration.Times();
             var now = TextureRoom.Percent(S.TextureMemory, vram, true, fg, S.CardBudgetMb);
             var engine = TextureRoom.EngineDefault(fg);
             var card = S.CardBudgetMb >= 1500 ? $"your card (the engine saw a {S.CardBudgetMb / 1024.0:0.0} GB budget)"
@@ -212,14 +236,23 @@ public sealed class SettingsViewModel : ObservableObject
             if (S.Dlss == DlssMode.Off) return "DLSS is off: the game upscales itself.";
             if (!_app.Paths.HasStreamline) return "DLSS needs NVIDIA's files: use \"Get NVIDIA DLSS files\" on the Prepare page. Until then the game upscales itself.";
             // Any card in the PC counts: a laptop's Intel chip must not hide its RTX 40.
-            var canFrameGen = _app.System.Gpus.Any(g => EngineKinds.HasDlssFrameGeneration(g.Name));
-            if (S.FrameGeneration == FrameGeneration.On2x && !canFrameGen)
-                return "2x frame generation needs an RTX 40 series card or newer; this one is not, so it will not work.";
-            if (S.FrameGeneration == FrameGeneration.On2x)
-                return "DLSS and 2x frame generation are on. Frame generation doubles what is shown, not what the game can compute: a low frame rate before it stays choppy.";
+            var canFrameGen = _app.System.Gpus.Any(g => EngineKinds.HasDlssFrameGeneration(g.Name)
+                || S.MfgUnlocker && EngineKinds.IsRtx20Or30(g.Name));
+            var times = S.FrameGeneration.Times();
+            if (times is > 0 && !canFrameGen)
+                return $"{times}x frame generation needs an RTX 40 series card or newer, or an RTX 20 or 30 with the MFG Unlocker on; this PC has neither, so it will not work.";
+            if (times is > 0)
+            {
+                var more = times > 2
+                    ? S.MfgUnlocker
+                        ? $" {times}x goes through the MFG Unlocker; the F1 menu changes it while you play."
+                        : $" {times}x is what an RTX 50 card gives; any other card is held to 2x unless the MFG Unlocker is on."
+                    : " The F1 menu changes it, up to 6x, while you play.";
+                return $"DLSS and {times}x frame generation are on." + more + " It multiplies what is shown, not what the game can compute: a low frame rate before it stays choppy.";
+            }
             return "DLSS is on. Frame generation is " + (S.FrameGeneration == FrameGeneration.Ready
                 ? "ready but off: the F1 menu can switch it on, but being ready costs frame rate (14 fps where 20 played without, on the engine author's test)."
-                : "off.");
+                : "off: turning it on in the game needs a restart, so pick a number here to change it while you play.");
         }
     }
 

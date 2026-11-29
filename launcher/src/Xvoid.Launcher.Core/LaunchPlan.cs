@@ -204,9 +204,11 @@ public static class Plans
             env["VICTORY_STREAMLINE_DIR"] = paths.Streamline;
             if (s.FrameGeneration != FrameGeneration.Off)
             {
-                framegen = s.FrameGeneration == FrameGeneration.On2x ? 2 : 0;
+                framegen = s.FrameGeneration.Times() ?? 0;
                 env["VICTORY_FRAMEGEN"] = "1";
                 env["VICTORY_FRAMEGEN_X"] = framegen.ToString();
+                // The mod wraps NVIDIA's frame generation from before the device exists, so it is only loaded at a start with it on.
+                if (s.MfgUnlocker) env["VICTORY_MFG_UNLOCKER"] = "1";
                 // Ready but off is only by choice now: frames then go through Streamline's swap chain, which costs frame rate.
             }
             // Frame generation takes 1.5 to 2 GB of the card's memory and DLSS some too, which the layer otherwise fills with

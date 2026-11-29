@@ -79,6 +79,32 @@ public class EngineToggleTests
     public void Frame_generation_needs_an_rtx_40_series_or_newer(string gpu, bool expected) =>
         Assert.Equal(expected, EngineKinds.HasDlssFrameGeneration(gpu));
 
+    [Theory]
+    [InlineData("NVIDIA GeForce RTX 3080", true)]
+    [InlineData("NVIDIA GeForce RTX 2060 SUPER", true)]
+    [InlineData("NVIDIA GeForce RTX 3050 4GB Laptop GPU", true)]
+    [InlineData("NVIDIA GeForce RTX 4060 Laptop GPU", false)]
+    [InlineData("NVIDIA GeForce RTX 5070 Ti", false)]
+    [InlineData("NVIDIA RTX A2000", false)]
+    [InlineData("NVIDIA GeForce GTX 1660", false)]
+    public void Rtx_20_and_30_cards_are_the_ones_the_unlocker_gives_frame_generation(string gpu, bool expected) =>
+        Assert.Equal(expected, EngineKinds.IsRtx20Or30(gpu));
+
+    [Fact]
+    public void Frame_generation_numbers_and_the_unlocker_survive_a_save_and_old_files_load_without_it()
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("xvoid-fg").FullName, "settings.json");
+        new Settings { FrameGeneration = FrameGeneration.On6x, MfgUnlocker = true }.Save(file);
+        var back = Settings.Load(file);
+        Assert.Equal(FrameGeneration.On6x, back.FrameGeneration);
+        Assert.True(back.MfgUnlocker);
+        File.WriteAllText(file, """{ "Version": 3, "FrameGeneration": "On2x" }""");
+        var old = Settings.Load(file);
+        Assert.Equal(FrameGeneration.On2x, old.FrameGeneration);
+        Assert.False(old.MfgUnlocker);
+        Assert.Equal(new int?[] { 0, null, 2, 3, 4, 6 }, new[] { FrameGeneration.Ready, FrameGeneration.Off, FrameGeneration.On2x, FrameGeneration.On3x, FrameGeneration.On4x, FrameGeneration.On6x }.Select(f => f.Times()));
+    }
+
     [Fact]
     public void An_installed_tag_is_kept_per_engine()
     {
