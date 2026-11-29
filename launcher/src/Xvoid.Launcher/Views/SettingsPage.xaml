@@ -167,6 +167,8 @@
                             <DataTemplate>
                                 <StackPanel Margin="0,14,0,0">
                                     <TextBlock Text="{Binding Title}" Style="{StaticResource Overline}" />
+                                    <TextBlock Text="{Binding Hint}" Style="{StaticResource Caption}" Margin="0,2,0,0" Foreground="{StaticResource Faint}"
+                                               Visibility="{Binding HasHint, Converter={StaticResource BoolToVis}}" />
                                     <ItemsControl ItemsSource="{Binding Rows}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -294,6 +296,8 @@
                         <RadioButton Style="{StaticResource Segment}" GroupName="threads" Content="4" IsChecked="{Binding Threads4, Mode=TwoWay}" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="threads" Content="6" IsChecked="{Binding Threads6, Mode=TwoWay}" />
                         <RadioButton Style="{StaticResource Segment}" GroupName="threads" Content="8" IsChecked="{Binding Threads8, Mode=TwoWay}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="threads" Content="10" IsChecked="{Binding Threads10, Mode=TwoWay}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="threads" Content="12" IsChecked="{Binding Threads12, Mode=TwoWay}" />
                     </StackPanel>
                     <TextBlock Text="{Binding AutoThreadsText}" Style="{StaticResource Caption}" Margin="0,6,0,0" Foreground="{StaticResource Faint}" />
 

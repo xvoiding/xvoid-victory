@@ -20,6 +20,9 @@ const ALLOWED_EXTENSIONS: &[&str] = &[
     // The launcher (launcher/): C# and WPF source and project files, all text we write.
     "cs", "csproj", "xaml", "props", "sln", "manifest",
 ];
+/// C++ source the launcher's ScriptHook VI installer adds to the trainer it builds on the player's PC (all text we write): only here.
+const TRAINER_SOURCE_DIR: &str = "launcher/src/Xvoid.Launcher.Core/Mods/";
+const TRAINER_SOURCE_EXTENSIONS: &[&str] = &["inc", "hpp"];
 const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",
     ".gitattributes",
@@ -158,6 +161,10 @@ pub fn check(path: &str, content: &[u8]) -> Vec<String> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     let allowed = path == "bindings.ini"
+        || (path.starts_with(TRAINER_SOURCE_DIR)
+            && ext
+                .as_deref()
+                .is_some_and(|e| TRAINER_SOURCE_EXTENSIONS.contains(&e)))
         || ALLOWED_NAMES.contains(&name)
         || ext
             .as_deref()
@@ -253,6 +260,15 @@ mod tests {
         assert!(check("bindings.ini", b"MoveUp = W\n").is_empty());
         assert!(!check("other/bindings.ini", b"MoveUp = W\n").is_empty());
         assert!(!check("bindings.ini", b"MZ\x90\0").is_empty());
+    }
+
+    #[test]
+    fn accepts_the_trainer_source_the_launcher_installs_only_in_its_mods_folder() {
+        let dir = "launcher/src/Xvoid.Launcher.Core/Mods/";
+        assert!(check(&format!("{dir}xvoid_fun.inc"), b"// rows\n").is_empty());
+        assert!(check(&format!("{dir}xvoid_drive.hpp"), b"#pragma once\n").is_empty());
+        assert!(!check("crates/x/src/other.hpp", b"#pragma once\n").is_empty());
+        assert!(!check(&format!("{dir}tool.exe"), b"hello").is_empty());
     }
 
     #[test]

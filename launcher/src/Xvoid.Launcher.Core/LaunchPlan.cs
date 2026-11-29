@@ -78,6 +78,22 @@ public static class Plans
     /// <summary>Threads that translate list calls. The fork's 8 took all of a laptop i7.</summary>
     public static int AutoListThreads(int logicalProcessors) => Math.Clamp(logicalProcessors / 3, 2, 8);
 
+    /// <summary>
+    /// The threads that translate list calls, and with 12 chosen the other pools the way the engine's own script sets them for 16 or more
+    /// logical processors (scripts/play-gta6-framegen.ps1, measured on an RTX 4070 SUPER: heavy scenes +22 to 29 %): 8 for the "under" work
+    /// and 6 landing. Auto never asks for 12: the launcher's 5 on 16 processors was a guess for a laptop i7, and has not been compared here.
+    /// </summary>
+    static void ListThreads(Dictionary<string, string> env, Settings s, SystemSnapshot sys)
+    {
+        var threads = s.ListThreads > 0 ? s.ListThreads : AutoListThreads(sys.LogicalProcessors);
+        env["VICTORY_THIN_THREADS"] = threads.ToString();
+        if (threads >= 12)
+        {
+            env["VICTORY_UNDER_THREADS"] = "8";
+            env["VICTORY_LAND_THREADS"] = "6";
+        }
+    }
+
     static Dictionary<string, string> Common(Settings s, AppPaths paths, EngineKind kind)
     {
         var env = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -127,7 +143,7 @@ public static class Plans
         else
         {
             env["VICTORY_THIN"] = "1";
-            env["VICTORY_THIN_THREADS"] = (s.ListThreads > 0 ? s.ListThreads : AutoListThreads(sys.LogicalProcessors)).ToString();
+            ListThreads(env, s, sys);
             env["VICTORY_JOIN_PARTS"] = "8";
             env["VICTORY_UPLOAD_AHEAD"] = "1";
         }
@@ -173,7 +189,7 @@ public static class Plans
         }
         else
         {
-            env["VICTORY_THIN_THREADS"] = (s.ListThreads > 0 ? s.ListThreads : AutoListThreads(sys.LogicalProcessors)).ToString();
+            ListThreads(env, s, sys);
         }
 
         // DLSS and frame generation need NVIDIA's files (the Prepare page fetches them); without them the title upscales itself.
@@ -286,13 +302,13 @@ public static class Plans
     /// <summary>
     /// Makes sure the mouse and keyboard bindings file exists (the keys of the chosen control scheme, written the first time), and
     /// that a file an older launcher copied from the engine, with none of its keys changed, gets the Default layout (see
-    /// <see cref="Keybinds.MigrateOldDefault"/>). A file the person changed is not touched. True when the file is there.
+    /// <see cref="Keybinds.Migrate"/>). A file the person changed is not touched. True when the file is there.
     /// </summary>
     public static bool EnsureBindings(AppPaths paths, ControlScheme scheme = ControlScheme.Default)
     {
         if (File.Exists(paths.Bindings))
         {
-            Keybinds.MigrateOldDefault(paths, scheme);
+            Keybinds.Migrate(paths, scheme);
             return true;
         }
         try { Keybinds.Save(paths, Keybinds.Template(scheme)); }

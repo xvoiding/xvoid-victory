@@ -181,8 +181,53 @@ public class ScriptHookTests
 
         File.WriteAllLines(Path.Combine(game, "shvi", "xvoid-install.txt"), new[] { "ScriptHook VI abc", "key F8, theme ViceCity", "fun yes" });
         Assert.True(ScriptHookVi.HasFunRows(game));
+        // made before the driving switch existed: it is the one thing left to add
+        Assert.False(ScriptHookVi.HasDriveHook(game));
+        var half = ScriptHookVi.Check(game).Summary;
+        Assert.DoesNotContain("Fun rows", half);
+        Assert.Contains("driving keys", half);
+
+        File.WriteAllLines(Path.Combine(game, "shvi", "xvoid-install.txt"), new[] { "ScriptHook VI abc", "key F8, theme ViceCity", "fun yes", "drive yes" });
+        Assert.True(ScriptHookVi.HasDriveHook(game));
         Assert.Equal("Installed.", ScriptHookVi.Check(game).Summary);
         Assert.Equal("F8", ScriptHookVi.MenuKey(game));
+    }
+
+    [Fact]
+    public void The_driving_switch_is_embedded_and_sets_the_variable_the_engine_reads()
+    {
+        var hpp = ScriptHookVi.DriveSource();
+        Assert.Contains("XVOID_DRIVING", hpp);
+        Assert.Contains("namespace xvoid_drive", hpp);
+        Assert.Contains("inline void Publish(bool inVehicle)", hpp);
+        Assert.Contains("#include <cstdlib>", hpp);     // it stands in for this include, so it brings it
+        Assert.Contains("_putenv_s", hpp);
+        Assert.All(hpp, c => Assert.True(c < 128, "the include is read as ANSI by MSVC without a byte order mark, so it stays ASCII"));
+    }
+
+    [Fact]
+    public void The_installer_adds_the_driving_switch_with_two_single_line_patches_and_says_so_in_its_marker()
+    {
+        var script = ScriptHookVi.InstallerScript();
+        Assert.Contains("xvoid_drive.hpp", script);
+        Assert.Contains("$includeAt = '#include <cstdlib>'", script);
+        Assert.Contains("$tickAt = 'if (!Valid(ctx_.ped)) return;'", script);
+        Assert.Contains("xvoid_drive::Publish(ctx_.inVehicle);", script);
+        Assert.Contains("\"drive $(if ($driveDone)", script);
+        Assert.Contains("$hpp = Join-Path $trainerDir 'trainer.hpp'\n    $funSource", script.Replace("\r\n", "\n"));   // set before either step needs it
+        // the engine side reads the same name
+        Assert.Contains("XVOID_DRIVING", ScriptHookVi.DriveSource());
+    }
+
+    [Fact]
+    public void The_installer_is_written_with_the_driving_switch_beside_it()
+    {
+        var dir = Directory.CreateTempSubdirectory("xvoid-script2").FullName;
+        ScriptHookVi.WriteInstaller(dir);
+        var hpp = Path.Combine(dir, "xvoid_drive.hpp");
+        Assert.True(File.Exists(hpp));
+        Assert.Equal(ScriptHookVi.DriveSource(), File.ReadAllText(hpp));
+        Assert.NotEqual(new byte[] { 0xEF, 0xBB, 0xBF }, File.ReadAllBytes(hpp)[..3]);
     }
 
     [Fact]

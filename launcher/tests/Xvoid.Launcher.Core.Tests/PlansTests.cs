@@ -60,6 +60,23 @@ public class PlansTests
     public void List_threads_follow_the_processor_count(int logical, int expected) =>
         Assert.Equal(expected, Plans.AutoListThreads(logical));
 
+    [Fact]
+    public void Twelve_list_threads_also_widen_the_other_pools_like_the_engines_own_script_and_fewer_do_not()
+    {
+        var s = Configured(); s.ListThreads = 12;
+        var env = Play(s, kind: EngineKind.Nvidia).Environment;
+        Assert.Equal("12", env["VICTORY_THIN_THREADS"]);
+        Assert.Equal("8", env["VICTORY_UNDER_THREADS"]);
+        Assert.Equal("6", env["VICTORY_LAND_THREADS"]);
+        s.ListThreads = 10;
+        env = Play(s, kind: EngineKind.Nvidia).Environment;
+        Assert.Equal("10", env["VICTORY_THIN_THREADS"]);
+        Assert.False(env.ContainsKey("VICTORY_UNDER_THREADS"));
+        Assert.False(env.ContainsKey("VICTORY_LAND_THREADS"));
+        s.ListThreads = 0;   // Auto never goes that far
+        Assert.False(Play(s, kind: EngineKind.Nvidia).Environment.ContainsKey("VICTORY_UNDER_THREADS"));
+    }
+
     [Theory]
     [InlineData(EngineKind.Nvidia)]
     [InlineData(EngineKind.Amd)]

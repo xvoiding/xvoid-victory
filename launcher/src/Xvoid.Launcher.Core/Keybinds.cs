@@ -12,7 +12,7 @@ public enum ControlScheme { Default, Classic }
 /// <summary>One thing a key can do: the engine's button or axis name in bindings.ini, and what it does in the chosen scheme.</summary>
 public sealed record KeyAction(string Id, string Label);
 
-public sealed record KeyGroup(string Title, IReadOnlyList<KeyAction> Actions);
+public sealed record KeyGroup(string Title, IReadOnlyList<KeyAction> Actions, string? Hint = null);
 
 /// <summary>
 /// The keyboard and mouse keys the NVIDIA engine turns into a controller (bindings.ini). The engine reads the file; the launcher
@@ -48,7 +48,15 @@ public static class Keybinds
         ("DpadDown", "Down", "Down", "Down"),
         ("DpadLeft", "Left", "Left", "Left"),
         ("DpadRight", "Right", "Right", "Right"),
+        // While driving these take the place of the keys of the same button above. The engine knows it is driving when the mod menu's
+        // trainer says so (xvoid_drive.hpp), or when DriveToggle (no key unless one is given) switched it by hand.
+        ("Drive.RT", "W", "W", ""),
+        ("Drive.LT", "S", "S", ""),
+        ("DriveToggle", "", "", ""),
     };
+
+    /// <summary>The lines of the driving layer (and its switch): they are not part of what makes a file "untouched".</summary>
+    static bool IsDriving(string id) => id.StartsWith("Drive", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What the buttons do, grouped the way the launcher lists them.</summary>
     public static IReadOnlyList<KeyGroup> Groups(ControlScheme scheme)
@@ -80,8 +88,17 @@ public static class Keybinds
                 new("DpadUp", "Phone"), new("DpadLeft", "Radio"), new("DpadDown", "Objective and minimap"), new("DpadRight", "Detonate explosives"),
                 new("Menu", "Pause"), new("View", "Map"),
             }),
+            new("In a vehicle", new KeyAction[]
+            {
+                new("Drive.RT", "Accelerate"), new("Drive.LT", "Brake or reverse"), new("DriveToggle", "Switch these on or off by hand"),
+            }, "While you drive, these take the place of the keys for the same button above, so the mouse can keep shooting and aiming on foot only. " +
+               "The mod menu tells the engine when you are in a vehicle (build and install ScriptHook VI again to get that); without it, press the switch key. " +
+               "A button with no key here keeps its on-foot keys."),
         };
     }
+
+    const string DrivingComment =
+        "# While driving (the mod menu tells the engine, or DriveToggle = <key> switches it by hand) these take the place of the keys above for the same button.\n";
 
     /// <summary>A whole bindings file for a scheme, with the mouse sensitivity kept if one is given.</summary>
     public static string Template(ControlScheme scheme, double? sensitivity = null)
@@ -93,7 +110,14 @@ public static class Keybinds
         sb.Append("# A-Z, 0-9, Space, Enter, Shift, Ctrl, Alt, Tab, Esc, Backspace, the arrows, or a Windows virtual key code such as 0x70 (F1).\n");
         sb.Append("# Sensitivity is stick deflection per cursor pixel over an 8 ms polling interval.\n");
         sb.Append(Sensitivity).Append(" = ").Append((sensitivity ?? DefaultSensitivity).ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
-        foreach (var l in Layout) sb.Append(l.Id).Append(" = ").Append(scheme == ControlScheme.Default ? l.Default : l.Classic).Append('\n');
+        var commented = false;
+        foreach (var l in Layout)
+        {
+            var keys = scheme == ControlScheme.Default ? l.Default : l.Classic;
+            if (keys.Length == 0) continue;   // a button the engine needs no line for
+            if (IsDriving(l.Id) && !commented) { sb.Append(DrivingComment); commented = true; }
+            sb.Append(l.Id).Append(" = ").Append(keys).Append('\n');
+        }
         return sb.ToString();
     }
 
@@ -120,21 +144,23 @@ public static class Keybinds
     public static string SetKeys(string text, string id, IEnumerable<string> keys)
     {
         var end = text.Contains("\r\n") ? "\r\n" : "\n";
-        var value = $"{id} = {string.Join(", ", keys)}";
+        // a button with no key has no line: the engine reads "RT =" as a mistake and turns mouse and keyboard off
+        var list = keys.ToList();
+        var value = $"{id} = {string.Join(", ", list)}";
         var lines = new List<string>();
         var done = false;
         foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
         {
             if (ValueOf(raw, id) is not null)
             {
-                if (!done) { lines.Add(value); done = true; }
+                if (!done && list.Count > 0) { lines.Add(value); done = true; }
                 continue;
             }
             lines.Add(raw);
         }
         // the split leaves one empty piece after the last newline
         while (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
-        if (!done) lines.Add(value);
+        if (!done && list.Count > 0) lines.Add(value);
         return string.Join(end, lines) + end;
     }
 
@@ -170,6 +196,7 @@ public static class Keybinds
     {
         foreach (var l in Layout)
         {
+            if (IsDriving(l.Id)) continue;
             var have = Keys(text, l.Id).Select(k => k.ToUpperInvariant()).ToList();
             var want = pick(l).Split(',').Select(k => k.Trim().ToUpperInvariant()).ToList();
             if (!have.SequenceEqual(want)) return false;
@@ -186,14 +213,26 @@ public static class Keybinds
     /// <summary>Keys that two buttons share, as (key, button ids): both buttons fire when it is pressed.</summary>
     public static IReadOnlyList<(string Key, IReadOnlyList<string> Ids)> Clashes(string text)
     {
-        var used = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var l in Layout)
-            foreach (var k in Keys(text, l.Id))
+        // On foot and driving are two layers, so W as MoveUp and as Drive.RT is not a clash; the hand switch is in both.
+        var result = new List<(string, IReadOnlyList<string>)>();
+        foreach (var layer in new[] { false, true })
+        {
+            var used = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var l in Layout)
             {
-                if (!used.TryGetValue(k, out var ids)) used[k] = ids = new List<string>();
-                if (!ids.Contains(l.Id)) ids.Add(l.Id);
+                var inLayer = l.Id.Equals("DriveToggle", StringComparison.OrdinalIgnoreCase) || IsDriving(l.Id) == layer;
+                if (!inLayer) continue;
+                foreach (var k in Keys(text, l.Id))
+                {
+                    if (!used.TryGetValue(k, out var ids)) used[k] = ids = new List<string>();
+                    if (!ids.Contains(l.Id)) ids.Add(l.Id);
+                }
             }
-        return used.Where(p => p.Value.Count > 1).Select(p => (p.Key, (IReadOnlyList<string>)p.Value)).ToList();
+            foreach (var p in used.Where(p => p.Value.Count > 1))
+                if (!result.Any(r => r.Item1.Equals(p.Key, StringComparison.OrdinalIgnoreCase) && r.Item2.SequenceEqual(p.Value)))
+                    result.Add((p.Key, p.Value));
+        }
+        return result;
     }
 
     // ---------------------------------------------------------------- the file on disk
@@ -229,6 +268,49 @@ public static class Keybinds
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Whether the file has any driving line yet (a file from before v0.1.16 has none).</summary>
+    public static bool HasDrivingLines(string text) =>
+        text.Split('\n').Any(l => l.Split('#')[0].Split('=')[0].Trim() is { Length: > 0 } name && IsDriving(name));
+
+    /// <summary>The scheme's driving keys added to a file that has none, if its other keys are the scheme's own (a file someone changed is not touched).</summary>
+    public static bool AddDrivingKeys(AppPaths paths, ControlScheme scheme)
+    {
+        try
+        {
+            if (!File.Exists(paths.Bindings)) return false;
+            var text = File.ReadAllText(paths.Bindings);
+            if (HasDrivingLines(text) || !MatchesScheme(text, scheme)) return false;
+            var next = text.EndsWith('\n') ? text : text + (text.Contains("\r\n") ? "\r\n" : "\n");
+            next += DrivingComment.Replace("\n", text.Contains("\r\n") ? "\r\n" : "\n");
+            foreach (var l in Layout.Where(l => IsDriving(l.Id)))
+            {
+                var keys = (scheme == ControlScheme.Default ? l.Default : l.Classic).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                if (keys.Length > 0) next = SetKeys(next, l.Id, keys);
+            }
+            Save(paths, next);   // nothing is lost by adding lines, so no .old copy (the one of an older layout stays)
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Both migrations, in order: an old layout moves to the Default one, then a file with none gets the driving keys. True when the file changed.</summary>
+    public static bool Migrate(AppPaths paths, ControlScheme scheme)
+    {
+        var moved = MigrateOldDefault(paths, scheme);
+        var added = AddDrivingKeys(paths, scheme);
+        return moved || added;
+    }
+
+    /// <summary>A scheme's template that keeps the driving lines of <paramref name="previous"/> (what someone set there is theirs, whichever scheme is chosen).</summary>
+    public static string KeepDriving(string template, string previous)
+    {
+        if (!HasDrivingLines(previous)) return template;
+        foreach (var l in Layout.Where(l => IsDriving(l.Id)))
+            template = SetKeys(template, l.Id, Keys(previous, l.Id));
+        return template;
     }
 
     // ---------------------------------------------------------------- key names

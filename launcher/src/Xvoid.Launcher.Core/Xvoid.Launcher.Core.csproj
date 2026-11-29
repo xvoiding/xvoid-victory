@@ -8,5 +8,6 @@
     <EmbeddedResource Include="Mods\Install-ScriptHookVI.ps1" LogicalName="Install-ScriptHookVI.ps1" />
     <!-- The trainer rows the installer adds to the author's source (explosive and fire bullets and punches), written out beside it. -->
     <EmbeddedResource Include="Mods\xvoid_fun.inc" LogicalName="xvoid_fun.inc" />
+    <EmbeddedResource Include="Mods\xvoid_drive.hpp" LogicalName="xvoid_drive.hpp" />
   </ItemGroup>
 </Project>

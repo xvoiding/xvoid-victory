@@ -117,12 +117,14 @@ public sealed class SettingsViewModel : ObservableObject
     public bool Threads4 { get => S.ListThreads == 4; set { if (value) SetThreads(4); } }
     public bool Threads6 { get => S.ListThreads == 6; set { if (value) SetThreads(6); } }
     public bool Threads8 { get => S.ListThreads == 8; set { if (value) SetThreads(8); } }
+    public bool Threads10 { get => S.ListThreads == 10; set { if (value) SetThreads(10); } }
+    public bool Threads12 { get => S.ListThreads == 12; set { if (value) SetThreads(12); } }
 
     void SetThreads(int n)
     {
         S.ListThreads = n;
         _app.Save();
-        foreach (var p in new[] { nameof(Threads0), nameof(Threads2), nameof(Threads4), nameof(Threads6), nameof(Threads8), nameof(CommandPreview) }) Raise(p);
+        foreach (var p in new[] { nameof(Threads0), nameof(Threads2), nameof(Threads4), nameof(Threads6), nameof(Threads8), nameof(Threads10), nameof(Threads12), nameof(CommandPreview) }) Raise(p);
         _changed();
     }
 
@@ -288,7 +290,8 @@ public sealed class SettingsViewModel : ObservableObject
         ? $"Learned from a run: waves {S.Host.WaveMin}-{S.Host.WaveMax}, {S.Host.ViewLimit:N0} views."
         : "Not learned yet; it is read from the first run.";
 
-    public string AutoThreadsText => $"Auto uses {Plans.AutoListThreads(_app.System.LogicalProcessors)} of {_app.System.LogicalProcessors} logical processors.";
+    public string AutoThreadsText => $"Auto uses {Plans.AutoListThreads(_app.System.LogicalProcessors)} of {_app.System.LogicalProcessors} logical processors. " +
+        "If the frame rate is low and the F3 panel shows the CPU, not the card, doing the work, try 8, 10 or 12 (12 also widens the other pools, as the engine's own script does from 16 processors) and compare the median frame time in the log.";
 
     public string CommandPreview
     {

@@ -71,8 +71,16 @@ public sealed class KeyRow : ObservableObject
 
 public sealed class KeyGroupViewModel
 {
-    public KeyGroupViewModel(string title, IEnumerable<KeyRow> rows) { Title = title; Rows = new ObservableCollection<KeyRow>(rows); }
+    public KeyGroupViewModel(string title, string? hint, IEnumerable<KeyRow> rows)
+    {
+        Title = title;
+        Hint = hint ?? "";
+        Rows = new ObservableCollection<KeyRow>(rows);
+    }
+
     public string Title { get; }
+    public string Hint { get; }
+    public bool HasHint => Hint.Length > 0;
     public ObservableCollection<KeyRow> Rows { get; }
 }
 
@@ -140,11 +148,11 @@ public sealed class KeysViewModel : ObservableObject
         CancelListening();
         // A file an older launcher copied from the engine, with none of its keys changed, gets the Default layout.
         if (_app.Settings.MouseKeyboard) Plans.EnsureBindings(_app.Paths, Scheme);
-        else Keybinds.MigrateOldDefault(_app.Paths, Scheme);
+        else Keybinds.Migrate(_app.Paths, Scheme);
         _text = Keybinds.Load(_app.Paths, Scheme);
         Groups.Clear();
         foreach (var g in Keybinds.Groups(Scheme))
-            Groups.Add(new KeyGroupViewModel(g.Title, g.Actions.Select(a => new KeyRow(this, a))));
+            Groups.Add(new KeyGroupViewModel(g.Title, g.Hint, g.Actions.Select(a => new KeyRow(this, a))));
         Fill();
         foreach (var n in new[] { nameof(IsDefaultScheme), nameof(IsClassicScheme), nameof(SchemeHint), nameof(SensitivityText), nameof(Status) }) Raise(n);
     }
@@ -225,7 +233,7 @@ public sealed class KeysViewModel : ObservableObject
         var follow = Keybinds.MatchesScheme(_text, Scheme);
         _app.Settings.ControlScheme = scheme;
         _app.Save();
-        if (follow) _text = Keybinds.Template(scheme, Keybinds.SensitivityOf(_text));
+        if (follow) _text = Keybinds.KeepDriving(Keybinds.Template(scheme, Keybinds.SensitivityOf(_text)), _text);
         else Status = "Your own keys were kept; use Reset keys to take this scheme's layout.";
         if (follow) Save();
         Reload();

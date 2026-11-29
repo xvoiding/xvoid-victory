@@ -2,7 +2,7 @@ use super::{
     A, B, DOWN, LEFT, LEFT_SHOULDER, LEFT_STICK, MENU, PadState, RIGHT, RIGHT_SHOULDER,
     RIGHT_STICK, UP, VIEW, X, Y,
 };
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::{
@@ -31,8 +31,27 @@ const AXES: [&str; 6] = ["LT", "RT", "MoveLeft", "MoveRight", "MoveDown", "MoveU
 struct Bindings {
     buttons: Vec<(u8, u32)>,
     axes: [Vec<u8>; 6],
+    /// `Drive.<name>` lines. While driving they take the place of the keys of the same button or axis
+    /// (the ones without such a line keep theirs): the title puts accelerating and braking on RT and LT,
+    /// shooting and aiming on them too, so one mouse button cannot be both without knowing which.
+    drive_buttons: Vec<(u8, u32)>,
+    drive_axes: [Vec<u8>; 6],
+    drive_replaces_buttons: u32,
+    drive_replaces_axes: [bool; 6],
+    /// `DriveToggle`: pressing one of these flips driving on or off by hand.
+    toggle: Vec<u8>,
     sensitivity: f32,
 }
+
+/// The mod menu's trainer (ScriptHook VI, Xvoid's `xvoid_drive.hpp`) sets this variable to 1 while the player is in a
+/// vehicle and to 0 outside it, in this process.
+const DRIVING_ENV: &str = "XVOID_DRIVING";
+/// `DriveToggle` flips what the trainer says (or, with no trainer, switches driving on and off): for a game without the mod menu, or when
+/// it is wrong. It lasts until the trainer's own answer changes, so getting into or out of a car puts things right again.
+static MANUAL_DRIVING: AtomicBool = AtomicBool::new(false);
+static SCRIPTED_LAST: AtomicBool = AtomicBool::new(false);
+static TOGGLE_HELD: AtomicBool = AtomicBool::new(false);
+static DRIVING_SHOWN: AtomicBool = AtomicBool::new(false);
 
 fn key(name: &str) -> Option<u8> {
     let name = name.trim().to_ascii_uppercase();
@@ -70,6 +89,11 @@ fn parse(file: &str) -> Result<Bindings, String> {
     let mut b = Bindings {
         buttons: Vec::new(),
         axes: Default::default(),
+        drive_buttons: Vec::new(),
+        drive_axes: Default::default(),
+        drive_replaces_buttons: 0,
+        drive_replaces_axes: [false; 6],
+        toggle: Vec::new(),
         sensitivity: 0.045,
     };
     for (i, line) in file.lines().enumerate() {
@@ -93,17 +117,35 @@ fn parse(file: &str) -> Result<Bindings, String> {
             .split(',')
             .map(|k| key(k).ok_or_else(err))
             .collect::<Result<Vec<_>, _>>()?;
+        if out.eq_ignore_ascii_case("DriveToggle") {
+            b.toggle.extend(keys);
+            continue;
+        }
+        let (driving, out) = match out.get(..6) {
+            Some(prefix) if prefix.eq_ignore_ascii_case("Drive.") => (true, &out[6..]),
+            _ => (false, out),
+        };
         if let Some((_, bit)) = BUTTONS
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(out))
         {
-            b.buttons.extend(keys.into_iter().map(|k| (k, *bit)));
+            if driving {
+                b.drive_replaces_buttons |= *bit;
+                b.drive_buttons.extend(keys.into_iter().map(|k| (k, *bit)));
+            } else {
+                b.buttons.extend(keys.into_iter().map(|k| (k, *bit)));
+            }
         } else {
             let index = AXES
                 .iter()
                 .position(|s| s.eq_ignore_ascii_case(out))
                 .ok_or_else(err)?;
-            b.axes[index].extend(keys);
+            if driving {
+                b.drive_replaces_axes[index] = true;
+                b.drive_axes[index].extend(keys);
+            } else {
+                b.axes[index].extend(keys);
+            }
         }
     }
     Ok(b)
@@ -154,6 +196,8 @@ struct Mouse {
     last: Option<Instant>,
     last_motion: Option<Instant>,
     centered: bool,
+    /// What the trainer last said (`XVOID_DRIVING`), read with the look samples.
+    scripted_driving: bool,
 }
 fn mouse() -> std::sync::MutexGuard<'static, Mouse> {
     static STATE: OnceLock<Mutex<Mouse>> = OnceLock::new();
@@ -254,19 +298,32 @@ pub(super) fn sample() -> Option<PadState> {
         };
         m.centered = displacement.is_some();
         m.update_look(delta, now, elapsed, b.sensitivity);
+        m.scripted_driving = std::env::var_os(DRIVING_ENV).is_some_and(|v| v == "1");
+        if SCRIPTED_LAST.swap(m.scripted_driving, Relaxed) != m.scripted_driving {
+            MANUAL_DRIVING.store(false, Relaxed);
+        }
         m.last = Some(now);
     }
     let held = |vk: u8| (unsafe { GetAsyncKeyState(vk.into()) }) < 0;
-    let axes = b
-        .axes
-        .each_ref()
-        .map(|keys| u8::from(keys.iter().copied().any(held)) as f32);
+    let toggle_down = b.toggle.iter().copied().any(held);
+    if toggle_down && !TOGGLE_HELD.swap(true, Relaxed) {
+        MANUAL_DRIVING.fetch_xor(true, Relaxed);
+    } else if !toggle_down {
+        TOGGLE_HELD.store(false, Relaxed);
+    }
+    let manual = MANUAL_DRIVING.load(Relaxed);
+    let driving = m.scripted_driving != manual;
+    if DRIVING_SHOWN.swap(driving, Relaxed) != driving {
+        let by = match (m.scripted_driving, manual) {
+            (_, true) => "switched by hand",
+            (true, false) => "the mod menu says the player is in a vehicle",
+            (false, false) => "the mod menu says the player is on foot",
+        };
+        eprintln!("Driving keys {} ({by})", if driving { "on" } else { "off" });
+    }
+    let (buttons, axes) = pad(&b, driving, held);
     Some(PadState {
-        buttons: b
-            .buttons
-            .iter()
-            .filter(|(vk, _)| held(*vk))
-            .fold(0, |v, (_, bit)| v | bit),
+        buttons,
         left_trigger: axes[0],
         right_trigger: axes[1],
         left_x: axes[3] - axes[2],
@@ -274,6 +331,29 @@ pub(super) fn sample() -> Option<PadState> {
         right_x: m.stick[0],
         right_y: m.stick[1],
     })
+}
+
+/// The buttons and axes (as in `AXES`) the held keys press: on foot, the plain lines; driving, the plain ones
+/// except where a `Drive.` line takes over.
+fn pad(b: &Bindings, driving: bool, held: impl Fn(u8) -> bool) -> (u32, [f32; 6]) {
+    let mut buttons = 0;
+    for (vk, bit) in &b.buttons {
+        if !(driving && b.drive_replaces_buttons & bit != 0) && held(*vk) {
+            buttons |= bit;
+        }
+    }
+    if driving {
+        for (vk, bit) in &b.drive_buttons {
+            if held(*vk) {
+                buttons |= bit;
+            }
+        }
+    }
+    let axes = std::array::from_fn(|i| {
+        let keys = if driving && b.drive_replaces_axes[i] { &b.drive_axes[i] } else { &b.axes[i] };
+        u8::from(keys.iter().copied().any(&held)) as f32
+    });
+    (buttons, axes)
 }
 
 #[cfg(test)]
@@ -303,6 +383,68 @@ mod tests {
         assert_eq!(b.axes[1], [1]);
         assert_eq!(b.axes[0], [2]);
         assert!(b.buttons.contains(&(b'F', Y)));
+    }
+
+    fn keys(down: &[u8]) -> impl Fn(u8) -> bool + '_ {
+        move |vk| down.contains(&vk)
+    }
+
+    #[test]
+    fn driving_swaps_only_the_keys_that_have_a_drive_line() {
+        let b = parse(
+            "RT = Mouse1\nLT = Mouse2\nMoveUp = W\nMoveDown = S\nA = Space\nB = C\n\
+             Drive.RT = W\nDrive.LT = S\nDriveToggle = G\n",
+        )
+        .unwrap();
+        // on foot: the mouse shoots and aims, W and S walk
+        let (_, axes) = pad(&b, false, keys(&[1, 2, b'W']));
+        assert_eq!((axes[1], axes[0], axes[5]), (1.0, 1.0, 1.0));
+        let (_, axes) = pad(&b, false, keys(&[b'W', b'S']));
+        assert_eq!((axes[1], axes[0]), (0.0, 0.0));
+        // driving: W accelerates and S brakes, the mouse buttons do neither; the other buttons are as they were
+        let (buttons, axes) = pad(&b, true, keys(&[1, 2]));
+        assert_eq!((axes[1], axes[0]), (0.0, 0.0));
+        assert_eq!(buttons, 0);
+        let (_, axes) = pad(&b, true, keys(&[b'W']));
+        assert_eq!(axes[1], 1.0);
+        let (_, axes) = pad(&b, true, keys(&[b'S']));
+        assert_eq!(axes[0], 1.0);
+        let (buttons, _) = pad(&b, true, keys(&[32, b'C']));
+        assert_eq!(buttons, A | B);
+        assert_eq!(b.toggle, [b'G']);
+    }
+
+    #[test]
+    fn a_drive_line_can_take_over_a_button_too() {
+        let b = parse("A = Space\nB = C\nDrive.A = H\n").unwrap();
+        assert_eq!(pad(&b, false, keys(&[32])).0, A);
+        assert_eq!(pad(&b, true, keys(&[32])).0, 0);
+        assert_eq!(pad(&b, true, keys(&[b'H'])).0, A);
+        assert_eq!(pad(&b, true, keys(&[b'C'])).0, B);
+        assert!(parse("Drive.Bogus = W").is_err());
+        assert!(parse("DriveToggle = NotAKey").is_err());
+        assert!(parse("drive.rt = w\ndrivetoggle = g").is_ok());
+    }
+
+    #[test]
+    fn shipped_profile_accelerates_and_brakes_on_w_and_s_when_driving() {
+        let b = parse(include_str!("../../../../bindings.ini")).unwrap();
+        // the mouse shoots and aims on foot
+        assert_eq!(pad(&b, false, keys(&[1])).1[1], 1.0);
+        assert_eq!(pad(&b, false, keys(&[2])).1[0], 1.0);
+        // in a vehicle W is RT and S is LT, and the mouse is not
+        assert_eq!(pad(&b, true, keys(&[b'W'])).1[1], 1.0);
+        assert_eq!(pad(&b, true, keys(&[b'S'])).1[0], 1.0);
+        assert_eq!(pad(&b, true, keys(&[1])).1[1], 0.0);
+        assert_eq!(pad(&b, true, keys(&[2])).1[0], 0.0);
+        // steering is still A and D, on the stick
+        assert_eq!(pad(&b, true, keys(&[b'D'])).1[3], 1.0);
+        // no key twice among the driving ones either
+        let mut d: Vec<u8> = b.drive_buttons.iter().map(|(k, _)| *k).chain(b.drive_axes.iter().flatten().copied()).collect();
+        d.sort_unstable();
+        let n = d.len();
+        d.dedup();
+        assert_eq!(d.len(), n);
     }
 
     #[test]

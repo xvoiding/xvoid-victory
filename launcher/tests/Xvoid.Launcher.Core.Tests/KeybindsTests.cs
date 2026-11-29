@@ -73,9 +73,50 @@ public class KeybindsTests
         var ids = Keybinds.Groups(scheme).SelectMany(g => g.Actions).Select(a => a.Id).ToList();
         Assert.Equal(ids.Count, ids.Distinct().Count());
         var inFile = Keybinds.Template(scheme).Split('\n').Select(l => l.Split('=')[0].Trim()).Where(n => n.Length > 0 && !n.StartsWith('#')).ToList();
-        foreach (var id in ids) Assert.Contains(id, inFile);
-        Assert.Equal(20, ids.Count);
+        foreach (var id in ids.Where(i => i != "DriveToggle")) Assert.Contains(id, inFile);   // the hand switch has no line until it has a key
+        Assert.Equal(23, ids.Count);   // the 20 buttons, the two driving ones and the hand switch
         Assert.All(Keybinds.Groups(scheme).SelectMany(g => g.Actions), a => Assert.False(string.IsNullOrWhiteSpace(a.Label)));
+    }
+
+    [Fact]
+    public void The_mouse_shoots_on_foot_and_w_and_s_drive_in_a_vehicle()
+    {
+        foreach (var scheme in new[] { ControlScheme.Default, ControlScheme.Classic })
+        {
+            var t = Keybinds.Template(scheme);
+            Assert.Equal("Mouse1", Has(t, "RT"));
+            Assert.Equal("Mouse2", Has(t, "LT"));
+            Assert.Equal("W", Has(t, "Drive.RT"));
+            Assert.Equal("S", Has(t, "Drive.LT"));
+            Assert.Empty(Keybinds.Keys(t, "DriveToggle"));            // no line: the engine would read an empty one as a mistake
+            Assert.DoesNotContain(t.Split('\n'), l => l.StartsWith("DriveToggle"));
+        }
+    }
+
+    [Fact]
+    public void W_as_forward_and_as_accelerate_is_not_a_clash_but_a_second_use_in_one_layer_is()
+    {
+        var t = Keybinds.Template(ControlScheme.Default);
+        Assert.Empty(Keybinds.Clashes(t));                                          // W is MoveUp on foot and Drive.RT driving
+        var twice = Keybinds.SetKeys(t, "Drive.LT", new[] { "W" });
+        Assert.Equal(new[] { "Drive.LT", "Drive.RT" }, Assert.Single(Keybinds.Clashes(twice)).Ids.OrderBy(x => x));
+        var toggle = Keybinds.SetKeys(t, "DriveToggle", new[] { "Shift" });         // the switch is in both layers
+        var clash = Assert.Single(Keybinds.Clashes(toggle));
+        Assert.Equal(new[] { "DriveToggle", "LS" }, clash.Ids.OrderBy(x => x));
+        Assert.Empty(Keybinds.Clashes(Keybinds.SetKeys(t, "DriveToggle", new[] { "G" })));
+    }
+
+    [Fact]
+    public void A_button_left_with_no_key_has_no_line_so_the_engine_still_reads_the_file()
+    {
+        var t = Keybinds.Template(ControlScheme.Default);
+        var none = Keybinds.SetKeys(t, "RT", Array.Empty<string>());
+        Assert.DoesNotContain(none.Split('\n'), l => l.StartsWith("RT "));   // no RT line left (Drive.RT has its own)
+        Assert.Empty(Keybinds.Keys(none, "RT"));
+        Assert.Equal("W", Has(none, "Drive.RT"));
+        // clearing the only key of a line removes it; a line that was never there stays out
+        Assert.Equal("A = X\n", Keybinds.SetKeys("A = X\nB = Y\n", "B", Array.Empty<string>()));
+        Assert.Equal("A = X\n", Keybinds.SetKeys("A = X\n", "B", Array.Empty<string>()));
     }
 
     [Fact]
@@ -226,6 +267,60 @@ public class KeybindsTests
         Keybinds.Save(paths, "RT = Mouse1\n");
         Assert.Equal("RT = Mouse1\n", Keybinds.Load(paths, ControlScheme.Default));
         Assert.NotEqual(0xEF, File.ReadAllBytes(paths.Bindings)[0]);
+    }
+
+    [Fact]
+    public void An_untouched_default_file_without_driving_keys_gets_them_and_keeps_its_old_copy()
+    {
+        var paths = new AppPaths(Directory.CreateTempSubdirectory("xvoid-keys4").FullName);
+        // v0.1.15's file: the Default layout, no driving lines
+        var v15 = string.Join("\n", Keybinds.Template(ControlScheme.Default).Split('\n').Where(l => !l.StartsWith("Drive") && !l.Contains("While driving"))) ;
+        Assert.False(Keybinds.HasDrivingLines(v15));
+        File.WriteAllText(paths.Bindings, v15);
+        File.WriteAllText(paths.Bindings + ".old", "the older layout");
+        Assert.True(Keybinds.Migrate(paths, ControlScheme.Default));
+        var now = File.ReadAllText(paths.Bindings);
+        Assert.Equal("W", Has(now, "Drive.RT"));
+        Assert.Equal("S", Has(now, "Drive.LT"));
+        Assert.Equal("Shift", Has(now, "LS"));
+        Assert.Equal("the older layout", File.ReadAllText(paths.Bindings + ".old"));
+        Assert.False(Keybinds.Migrate(paths, ControlScheme.Default));   // nothing more to add
+    }
+
+    [Fact]
+    public void A_file_with_a_changed_key_or_driving_lines_of_its_own_is_left_as_it_is()
+    {
+        var paths = new AppPaths(Directory.CreateTempSubdirectory("xvoid-keys5").FullName);
+        var mine = Keybinds.SetKeys(string.Join("\n", Keybinds.Template(ControlScheme.Default).Split('\n').Where(l => !l.StartsWith("Drive"))), "RB", new[] { "E" });
+        File.WriteAllText(paths.Bindings, mine);
+        Assert.False(Keybinds.Migrate(paths, ControlScheme.Default));
+        Assert.Equal(mine, File.ReadAllText(paths.Bindings));
+        var own = Keybinds.SetKeys(Keybinds.Template(ControlScheme.Default), "Drive.RT", new[] { "Space" });
+        File.WriteAllText(paths.Bindings, own);
+        Assert.False(Keybinds.Migrate(paths, ControlScheme.Default));
+        Assert.Equal(own, File.ReadAllText(paths.Bindings));
+    }
+
+    [Fact]
+    public void An_old_layout_goes_straight_to_the_default_with_driving_keys()
+    {
+        var paths = new AppPaths(Directory.CreateTempSubdirectory("xvoid-keys6").FullName);
+        File.WriteAllText(paths.Bindings, OldFile);
+        Assert.True(Keybinds.Migrate(paths, ControlScheme.Default));
+        var now = File.ReadAllText(paths.Bindings);
+        Assert.Equal("Shift", Has(now, "LS"));
+        Assert.Equal("W", Has(now, "Drive.RT"));
+        Assert.Contains("LS = Ctrl", File.ReadAllText(paths.Bindings + ".old"));
+    }
+
+    [Fact]
+    public void Switching_scheme_keeps_the_driving_keys_someone_set()
+    {
+        var mine = Keybinds.SetKeys(Keybinds.Template(ControlScheme.Default), "Drive.RT", new[] { "Space" });
+        var classic = Keybinds.KeepDriving(Keybinds.Template(ControlScheme.Classic), mine);
+        Assert.Equal("Space", Has(classic, "Drive.RT"));
+        Assert.Equal("Shift", Has(classic, "A").Split(',')[0]);
+        Assert.Equal(Keybinds.Template(ControlScheme.Classic), Keybinds.KeepDriving(Keybinds.Template(ControlScheme.Classic), Keybinds.Template(ControlScheme.Classic)));
     }
 
     [Fact]

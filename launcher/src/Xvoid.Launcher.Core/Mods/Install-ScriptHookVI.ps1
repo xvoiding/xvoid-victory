@@ -123,6 +123,7 @@ try {
     $funDone = $false
     Step 'Fun rows: explosive and fire bullets and punches'
     $trainerDir = Join-Path $Work 'samples\trainer'
+    $hpp = Join-Path $trainerDir 'trainer.hpp'
     $funSource = Join-Path $PSScriptRoot 'xvoid_fun.inc'
     if (Test-Path -LiteralPath $funSource) {
         Copy-Item -LiteralPath $funSource -Destination (Join-Path $trainerDir 'xvoid_fun.inc') -Force
@@ -135,6 +136,24 @@ try {
         $funDone = (Get-Content -LiteralPath $hpp -Raw).Contains('#include "xvoid_fun.inc"')
     } else {
         Warn 'xvoid_fun.inc is not next to this script, so the Fun rows were left out'
+    }
+
+    # The driving switch: Xvoid's xvoid_drive.hpp passes "the player is in a vehicle" (which the trainer works out every frame anyway) on to the
+    # engine, so the mouse and keyboard can have other keys in a car (Settings, Keys). It is included in place of <cstdlib>, which it includes
+    # itself, and called once where the trainer's own context is refreshed.
+    $driveDone = $false
+    Step 'Driving keys: telling the engine when you are in a vehicle'
+    $driveSource = Join-Path $PSScriptRoot 'xvoid_drive.hpp'
+    if (Test-Path -LiteralPath $driveSource) {
+        Copy-Item -LiteralPath $driveSource -Destination (Join-Path $trainerDir 'xvoid_drive.hpp') -Force
+        $includeAt = '#include <cstdlib>'
+        Patch $hpp $includeAt '#include "xvoid_drive.hpp"' 'the trainer includes xvoid_drive.hpp (which includes <cstdlib>)'
+        $tickAt = 'if (!Valid(ctx_.ped)) return;'
+        Patch $hpp $tickAt ('xvoid_drive::Publish(ctx_.inVehicle);' + "`n        " + $tickAt) 'every frame: the engine is told whether the player is in a vehicle'
+        $driveText = Get-Content -LiteralPath $hpp -Raw
+        $driveDone = $driveText.Contains('#include "xvoid_drive.hpp"') -and $driveText.Contains('xvoid_drive::Publish(ctx_.inVehicle);')
+    } else {
+        Warn 'xvoid_drive.hpp is not next to this script, so the engine will not be told when you are in a vehicle'
     }
 
     Step 'Building (a few minutes the first time)'
@@ -175,6 +194,7 @@ try {
         "ScriptHook VI $Commit",
         "key $Key, theme $Theme",
         "fun $(if ($funDone) { 'yes' } else { 'no' })",
+        "drive $(if ($driveDone) { 'yes' } else { 'no' })",
         "built by the Xvoid launcher on $(Get-Date -Format s)"
     )
 

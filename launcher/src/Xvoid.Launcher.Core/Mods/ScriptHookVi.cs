@@ -55,7 +55,7 @@ public static class ScriptHookVi
         if (!File.Exists(TrainerPlugin(gameFolder))) missing.Add("the trainer");
         if (!File.Exists(NativeTable(gameFolder))) missing.Add("the native table");
         return missing.Count == 0
-            ? new(ScriptHookState.Ready, HasFunRows(gameFolder) ? "Installed." : "Installed. Build and install again to add the Fun rows (explosive and fire bullets and punches).")
+            ? new(ScriptHookState.Ready, MissingExtras(gameFolder))
             : new(ScriptHookState.Incomplete, "Installed, but " + string.Join(" and ", missing) + " is missing. Build and install again.");
     }
 
@@ -85,14 +85,28 @@ public static class ScriptHookVi
     }
 
     /// <summary>Whether this install has Xvoid's Fun rows (the installer says so in its marker file).</summary>
-    public static bool HasFunRows(string gameFolder)
+    public static bool HasFunRows(string gameFolder) => MarkerSays(gameFolder, "fun yes");
+
+    /// <summary>Whether this install tells the engine when the player is in a vehicle (the driving keys of the Keys page need it).</summary>
+    public static bool HasDriveHook(string gameFolder) => MarkerSays(gameFolder, "drive yes");
+
+    static bool MarkerSays(string gameFolder, string line)
     {
         try
         {
             var marker = Path.Combine(Folder(gameFolder), "xvoid-install.txt");
-            return File.Exists(marker) && File.ReadLines(marker).Any(l => l.Trim() == "fun yes");
+            return File.Exists(marker) && File.ReadLines(marker).Any(l => l.Trim() == line);
         }
         catch (IOException) { return false; }
+    }
+
+    /// <summary>"Installed.", or what building again would add to an install made before it existed.</summary>
+    static string MissingExtras(string gameFolder)
+    {
+        var missing = new List<string>();
+        if (!HasFunRows(gameFolder)) missing.Add("the Fun rows (explosive and fire bullets and punches)");
+        if (!HasDriveHook(gameFolder)) missing.Add("the switch for the driving keys (mouse and keyboard)");
+        return missing.Count == 0 ? "Installed." : "Installed. Build and install again to add " + string.Join(" and ", missing) + ".";
     }
 
     /// <summary>The trainer rows the installer adds (an embedded copy of xvoid_fun.inc).</summary>
@@ -100,6 +114,15 @@ public static class ScriptHookVi
     {
         using var stream = typeof(ScriptHookVi).Assembly.GetManifestResourceStream("xvoid_fun.inc")
             ?? throw new InvalidOperationException("The Fun rows are not in this build.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>The header that passes "in a vehicle" to the engine (an embedded copy of xvoid_drive.hpp).</summary>
+    public static string DriveSource()
+    {
+        using var stream = typeof(ScriptHookVi).Assembly.GetManifestResourceStream("xvoid_drive.hpp")
+            ?? throw new InvalidOperationException("The driving switch is not in this build.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
@@ -122,6 +145,7 @@ public static class ScriptHookVi
         File.WriteAllText(path, InstallerScript(), new System.Text.UTF8Encoding(true));
         // The trainer rows go beside it: the script copies them into the source it fetches.
         File.WriteAllText(Path.Combine(folder, "xvoid_fun.inc"), FunSource(), new System.Text.UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(folder, "xvoid_drive.hpp"), DriveSource(), new System.Text.UTF8Encoding(false));
         return path;
     }
 

@@ -39,6 +39,11 @@ Both repairs are offered, never applied on their own.
 | Mouse and keyboard | yes (Settings, Keys; the file is `bindings.ini` in the launcher's folder, F1 in the game edits it too) | no |
 | Cache | `cache\nvidia` | `cache\amd` |
 
+The "Threads that translate draw calls" choice in Settings is Auto (a third of the logical processors, 2 to 8), 2 to 10, or 12. 12 also
+sets `VICTORY_UNDER_THREADS=8` and `VICTORY_LAND_THREADS=6`, the engine's own script's choice for 16 or more logical processors (measured
+upstream on an RTX 4070 SUPER: heavy scenes 22 to 29 % faster). Which is best on a laptop is not known; compare the median in the log's
+`frame times:` lines between runs.
+
 Engine builds live in `engines\nvidia\<tag>` and `engines\amd\<tag>`; the saves are shared. Translated shaders and built pipelines are remembered against the engine program itself (a hash of `victory.exe`), not its tag, so a rebuild of the same code under a new tag does not ask for them again; a program that changed does. An older launcher's one cache
 is moved to `cache\nvidia`, the engine it was made for, and its engine builds are downloaded again.
 
@@ -59,6 +64,16 @@ Control Scheme), and the Keys card has a preset for each so the labels and the k
 | Jump / climb | Space (A) | Space (X) |
 | Crouch | C (B) | C (a click of the left stick; Ctrl too) |
 | Melee | E (X) | R (B) |
+
+**Shooting on foot, driving in a car.** The game puts shooting and accelerating on the same trigger (RT, the left mouse button) and
+aiming and braking on the other (LT, the right one), and the engine only sees a controller, so it cannot tell which you mean. The
+file has a second layer for it: `Drive.RT = W` and `Drive.LT = S` (the Keys card's "In a vehicle" group) take the place of the keys of
+RT and LT while you are in a vehicle, so the mouse shoots and aims only on foot and W and S accelerate and brake. A button with no
+`Drive.` line keeps its on-foot keys. The engine knows you are in a vehicle from the mod menu: the ScriptHook VI trainer already works
+that out every frame (the "[vehicle]" on its status line), and the installer adds `xvoid_drive.hpp`, which sets `XVOID_DRIVING` to 1
+or 0 in the game's process when that changes. Build and install ScriptHook VI again to get it; the Mods card says so for an older
+install. Without it, or if it is wrong, `DriveToggle = <key>` in the file (the Keys card's last row; no key until you give it one)
+flips the state by hand until the mod menu's own answer changes. The log says `Driving keys on` or `off` and why.
 
 Up to v0.1.14 the file was the Classic layout while the game starts on Default, which is why Shift jumped. A file that still has the
 old layout, untouched, is moved to the Default one when the page or Play first sees it (the old one is kept as `bindings.ini.old`);
