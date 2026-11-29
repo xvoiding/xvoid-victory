@@ -78,7 +78,7 @@ public sealed class PrepViewModel : ObservableObject
         var plan = shaders
             ? Plans.Shaders(_app.Settings, _app.System, _app.Paths, enginePath, kind, out caveat)
             : Plans.Pipelines(_app.Settings, _app.System, _app.Paths, enginePath, kind);
-        var tag = _app.EngineLabel;
+        var stamp = PreparedMarks.Stamp(enginePath) ?? _app.EngineLabel;
         var log = Path.Combine(_app.Paths.Logs, $"{(shaders ? "shaders" : "pipelines")}-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         var p = new EngineProcess(log);
         _logs.Attach(p);
@@ -97,7 +97,7 @@ public sealed class PrepViewModel : ObservableObject
             Progress = code == 0 ? 1 : Progress;
             if (code == 0)
             {
-                (shaders ? _app.Settings.ShadersPrepared : _app.Settings.PipelinesPrepared)[EngineKinds.Folder(kind)] = tag;
+                (shaders ? _app.Settings.ShadersPrepared : _app.Settings.PipelinesPrepared)[EngineKinds.Folder(kind)] = stamp;
                 _app.Save();
                 Message = shaders ? "Shaders translated." : "Pipelines made.";
             }

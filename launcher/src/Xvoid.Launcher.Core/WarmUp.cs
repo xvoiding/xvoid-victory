@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace Xvoid.Launcher.Core;
 
 /// <summary>
@@ -20,9 +18,7 @@ public static class WarmUp
     /// <summary>The mark for this exact program: the first 16 hex digits of its SHA-256, as the engine names its own marks.</summary>
     public static string MarkFile(AppPaths paths, string exe)
     {
-        using var stream = File.OpenRead(exe);
-        var hash = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-        return Path.Combine(paths.Warmed, hash[..16]);
+        return Path.Combine(paths.Warmed, PreparedMarks.Hash16(exe));
     }
 
     /// <summary>

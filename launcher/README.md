@@ -39,7 +39,7 @@ Both repairs are offered, never applied on their own.
 | Mouse and keyboard | yes (Settings; keys in `bindings.ini` in the launcher's folder, F1 in the game) | no |
 | Cache | `cache\nvidia` | `cache\amd` |
 
-Engine builds live in `engines\nvidia\<tag>` and `engines\amd\<tag>`; the saves are shared. An older launcher's one cache
+Engine builds live in `engines\nvidia\<tag>` and `engines\amd\<tag>`; the saves are shared. Translated shaders and built pipelines are remembered against the engine program itself (a hash of `victory.exe`), not its tag, so a rebuild of the same code under a new tag does not ask for them again; a program that changed does. An older launcher's one cache
 is moved to `cache\nvidia`, the engine it was made for, and its engine builds are downloaded again.
 
 ### What it assumes about the GPU

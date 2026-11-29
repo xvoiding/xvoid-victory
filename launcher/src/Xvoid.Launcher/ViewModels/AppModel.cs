@@ -17,6 +17,7 @@ public sealed class AppModel : ObservableObject
         Paths.EnsureCreated();
         Settings = Settings.Load(Paths.SettingsFile);
         Engines = new EngineManager(Paths);
+        UpgradePreparedMarks();
         _system = SystemInfo.Read(Paths.Cache);
         RefreshChecks();
     }
@@ -30,10 +31,24 @@ public sealed class AppModel : ObservableObject
     public EngineKind Kind => Settings.Kind(System);
     public string KindName => EngineKinds.Name(Kind);
     public string? EnginePath => Engines.Resolve(Settings, Kind);
-    /// <summary>"NVIDIA v0.1.5": what is installed for the engine in use. Shaders and pipelines are prepared for this exact label.</summary>
-    public string EngineLabel => KindName + " " + (Settings.EngineSource == EngineSource.Local
+    /// <summary>"NVIDIA v0.1.5": what is installed for the engine in use. Shown to the person; the marks follow the program itself.</summary>
+    public string EngineLabel => LabelFor(Kind);
+
+    string LabelFor(EngineKind kind) => EngineKinds.Name(kind) + " " + (Settings.EngineSource == EngineSource.Local
         ? "local build"
-        : Settings.InstalledTag(Kind) ?? "not installed");
+        : Settings.InstalledTag(kind) ?? "not installed");
+
+    /// <summary>Marks written by an older launcher name a release tag; while that tag is installed they become the program's hash.</summary>
+    void UpgradePreparedMarks()
+    {
+        var changed = false;
+        foreach (var kind in new[] { EngineKind.Nvidia, EngineKind.Amd })
+            changed |= PreparedMarks.Upgrade(Settings, kind, LabelFor(kind), PreparedMarks.Stamp(Engines.Resolve(Settings, kind)));
+        if (changed) Save();
+    }
+
+    /// <summary>What a finished prepare is recorded against: the installed program's hash.</summary>
+    public string? EngineStamp => PreparedMarks.Stamp(EnginePath);
 
     public EngineChoice Choice
     {
@@ -77,8 +92,8 @@ public sealed class AppModel : ObservableObject
     }
 
     /// <summary>The cache holds translated shaders for this engine.</summary>
-    public bool ShadersPrepared => Settings.ShadersPrepared.TryGetValue(EngineKinds.Folder(Kind), out var f) && f == EngineLabel;
-    public bool PipelinesPrepared => Settings.PipelinesPrepared.TryGetValue(EngineKinds.Folder(Kind), out var f) && f == EngineLabel;
+    public bool ShadersPrepared => PreparedMarks.Is(Settings.ShadersPrepared, Kind, EngineStamp, EngineLabel);
+    public bool PipelinesPrepared => PreparedMarks.Is(Settings.PipelinesPrepared, Kind, EngineStamp, EngineLabel);
     public bool PipelineListExists =>
         Directory.Exists(Paths.PipelineFolderFor(Kind)) && Directory.EnumerateFileSystemEntries(Paths.PipelineFolderFor(Kind)).Any();
 }
