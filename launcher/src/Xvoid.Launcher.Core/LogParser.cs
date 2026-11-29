@@ -6,6 +6,10 @@ namespace Xvoid.Launcher.Core;
 public sealed record FrameStat(double Fps, double Ms, int? Draws, double? Shown = null);
 public sealed record MemoryStat(double PrivateGb, double? CommitLeftGb, double? RamFreeGb);
 public sealed record WarmProgress(int Done, int Total, int Seconds);
+/// <summary>The engine's DLSS line: upscalings and failed ones a frame, and the running total done by DLSS.</summary>
+public sealed record DlssFrameStat(double Upscalings, double Failed, long TotalByDlss, double OverBudget = 0);
+/// <summary>The engine's frame generation line: presents with it on and off, and frames it has shown.</summary>
+public sealed record FrameGenStat(int On, int Off, long Shown);
 
 /// <summary>
 /// Reads the engine's log lines (tracing's text format on stderr) and the title bar it sets. The engine's logs are for
@@ -46,6 +50,16 @@ public static partial class LogParser
 
     [GeneratedRegex(@"memory allocation of (?<n>\d+) bytes failed")]
     private static partial Regex Oom();
+
+    // "DLSS per frame: 0.00 upscalings by DLSS, 1.25 failed, 0.00 left to the title's FidelityFX (2 by DLSS so far)"
+    // and, once the engine counts upscalings recorded with the card's memory past its budget (upstream #788), "; 1.00 of them
+    // with the card's memory past its budget" at the end.
+    [GeneratedRegex(@"DLSS per frame: (?<up>\d+(?:\.\d+)?) upscalings by DLSS, (?<failed>\d+(?:\.\d+)?) failed, \d+(?:\.\d+)? left to the title's FidelityFX \((?<total>\d+) by DLSS so far\)(?:; (?<over>\d+(?:\.\d+)?) of them with the card's memory past its budget)?")]
+    private static partial Regex DlssPerFrame();
+
+    // "DLSS Frame Generation: 8 presents with it on, 0 off, 0 frames shown by it (status 0x0)"
+    [GeneratedRegex(@"DLSS Frame Generation: (?<on>\d+) presents with it on, (?<off>\d+) off, (?<shown>\d+) frames shown by it")]
+    private static partial Regex FrameGenLine();
 
     // "host memory pressure: ... physical_free_mib=13 available_commit_mib=51870 ..."
     [GeneratedRegex(@"physical_free_mib=(?<mb>\d+)")]
@@ -105,6 +119,24 @@ public static partial class LogParser
         if (ReportFree().Match(line) is { Success: true } b) return double.Parse(b.Groups["kb"].Value) / 1024.0;
         return null;
     }
+
+    public static DlssFrameStat? ParseDlssFrame(string line)
+    {
+        if (!line.Contains("DLSS per frame", StringComparison.Ordinal)) return null;
+        var m = DlssPerFrame().Match(line);
+        return m.Success ? new DlssFrameStat(Num(m, "up"), Num(m, "failed"), long.Parse(m.Groups["total"].Value), m.Groups["over"].Success ? Num(m, "over") : 0) : null;
+    }
+
+    public static FrameGenStat? ParseFrameGen(string line)
+    {
+        if (!line.Contains("DLSS Frame Generation:", StringComparison.Ordinal)) return null;
+        var m = FrameGenLine().Match(line);
+        return m.Success ? new FrameGenStat(int.Parse(m.Groups["on"].Value), int.Parse(m.Groups["off"].Value), long.Parse(m.Groups["shown"].Value)) : null;
+    }
+
+    /// <summary>The engine's warning that DLSS could not upscale a frame for want of video memory.</summary>
+    public static bool IsDlssOutOfVram(string line) =>
+        line.Contains("out of VRAM", StringComparison.Ordinal) && line.Contains("DLSS", StringComparison.Ordinal);
 
     public static bool IsAllocationFailure(string line) => Oom().IsMatch(line);
 

@@ -20,6 +20,19 @@
                 </StackPanel>
             </Border>
 
+            <!-- Saves -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="Saves" Style="{StaticResource Heading}" />
+                    <TextBlock Text="The launcher copies the game's saves before each start and after each run, when they changed, and keeps the newest ten. A backup you make here is kept for good." Style="{StaticResource Caption}" Margin="0,4,0,10" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Back up now" Style="{StaticResource SecondaryButton}" Command="{Binding BackUpNowCommand}" />
+                        <Button Content="Open backups folder" Style="{StaticResource SecondaryButton}" Command="{Binding OpenBackupsCommand}" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding BackupStatus}" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <!-- Engine -->
             <Border Style="{StaticResource Card}" Margin="0,12,0,0">
                 <StackPanel>
@@ -70,6 +83,16 @@
                     <TextBlock Text="{Binding DlssNote}" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
                     <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" Foreground="{StaticResource Faint}" TextWrapping="Wrap"
                                Text="Ready: loaded but not drawing extra frames until switched on in the F1 menu; being ready costs frame rate. Frame generation sets aside 1.5 to 2 GB of the card's memory." />
+
+                    <TextBlock Text="Texture memory" Style="{StaticResource Caption}" Margin="0,18,0,6" />
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="tex" Content="Auto" IsChecked="{Binding TextureAuto, Mode=TwoWay}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="tex" Content="More room for DLSS" IsChecked="{Binding TextureMore, Mode=TwoWay}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="tex" Content="Engine's own" IsChecked="{Binding TextureEngine, Mode=TwoWay}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding TextureNote}" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" Foreground="{StaticResource Faint}" TextWrapping="Wrap"
+                               Text="DLSS and frame generation take their memory from what textures do not use. On an 8 GB card the engine's own amounts leave too little, DLSS fails with out of VRAM, and frame generation shows nothing. Auto sizes it to the card; more room leaves more, at the cost of fewer textures held in memory." />
 
                     <Grid Margin="0,18,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

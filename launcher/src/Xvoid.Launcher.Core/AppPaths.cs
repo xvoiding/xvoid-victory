@@ -15,6 +15,8 @@ public sealed class AppPaths
     public string Data => Path.Combine(Root, "data");
     public string Logs => Path.Combine(Root, "logs");
     public string Reports => Path.Combine(Root, "reports");
+    /// <summary>Copies of the game's saves, made before a start and after a run (see SaveBackup).</summary>
+    public string Backups => Path.Combine(Root, "backups");
     public string SettingsFile => Path.Combine(Root, "settings.json");
     /// <summary>One empty file per engine program that was run once for the first-start warm-up.</summary>
     public string Warmed => Path.Combine(Root, "warmed");

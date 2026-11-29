@@ -22,7 +22,7 @@ public enum Resolution { Auto, P1440, P1080To1440 }
 public enum DlssMode { Off, Quality, Balanced, Performance, Dlaa, UltraPerformance }
 
 /// <summary>
-/// NVIDIA engine: DLSS frame generation, RTX 40 and newer, 2x. Off is how the engine's own launcher starts since d4b5d51.
+/// NVIDIA engine: DLSS frame generation, RTX 40 and newer, 2x. Off is how the engine's own launcher starts (since d4b5d51).
 /// Ready makes it ready but not on, so F1 in the game switches it, but frames then go through Streamline's swap chain, which
 /// held an RTX 5070 Ti at 14 fps where it played 20 without (the engine's notes).
 /// </summary>
@@ -72,6 +72,8 @@ public sealed class Settings
     public Resolution Resolution { get; set; } = Resolution.Auto;
     public DlssMode Dlss { get; set; } = DlssMode.Quality;
     public FrameGeneration FrameGeneration { get; set; } = FrameGeneration.Off;
+    /// <summary>How much of the card's memory textures may fill, against DLSS and frame generation (see TextureRoom).</summary>
+    public TextureMemory TextureMemory { get; set; } = TextureMemory.Auto;
     /// <summary>
     /// With frame generation ready or on, a new victory.exe runs at a flat ~14 fps on its first start and normally from then on
     /// (the engine's own notes), so the launcher plays a build once for a few seconds in the world, closes it and starts it again.

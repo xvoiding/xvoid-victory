@@ -225,7 +225,7 @@ public class PlansTests
     [Fact]
     public void Nvidia_frame_generation_ready_is_still_there_when_chosen()
     {
-        var s = Configured(); s.FrameGeneration = FrameGeneration.Ready;
+        var s = Configured(); s.FrameGeneration = FrameGeneration.Ready; s.TextureMemory = TextureMemory.Engine;
         var env = Play(s, paths: WithStreamline()).Environment;
         Assert.Equal("1", env["VICTORY_FRAMEGEN"]);
         Assert.Equal("0", env["VICTORY_FRAMEGEN_X"]);
@@ -292,7 +292,7 @@ public class PlansTests
     [Fact]
     public void Nvidia_2x_frame_generation_leaves_room_for_it_in_the_texture_budget()
     {
-        var s = Configured(); s.FrameGeneration = FrameGeneration.On2x; s.Dlss = DlssMode.Performance;
+        var s = Configured(); s.FrameGeneration = FrameGeneration.On2x; s.Dlss = DlssMode.Performance; s.TextureMemory = TextureMemory.Engine;
         var env = Play(s, paths: WithStreamline()).Environment;
         Assert.Equal("performance", env["VICTORY_DLSS_MODE"]);
         Assert.Equal("1", env["VICTORY_FRAMEGEN"]);
@@ -302,13 +302,38 @@ public class PlansTests
     }
 
     [Fact]
+    public void Nvidia_on_an_8_GB_card_sizes_the_texture_room_so_dlss_and_frame_generation_fit()
+    {
+        var s = Configured(); s.FrameGeneration = FrameGeneration.On2x; s.Dlss = DlssMode.Performance;   // Laptop() is 8 GB, TextureMemory is Auto
+        Assert.Equal("55", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        s.TextureMemory = TextureMemory.MoreRoom;
+        Assert.Equal("50", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+        s.FrameGeneration = FrameGeneration.Off;
+        Assert.Equal("73", Play(s, paths: WithStreamline()).Environment["VICTORY_TEXTURE_ROOM_PERCENT"]);
+    }
+
+    [Fact]
+    public void Nvidia_leaves_out_what_upstream_turned_off_by_default()
+    {
+        var env = Play(Configured()).Environment;
+        Assert.False(env.ContainsKey("VICTORY_CARD_AWAKE"));
+        Assert.False(env.ContainsKey("VICTORY_AMBIENT_SPECULAR"));
+        Assert.Equal("1", Play(Configured(), kind: EngineKind.Amd).Environment["VICTORY_CARD_AWAKE"]);   // the AMD fork's own set keeps it
+    }
+
+    [Fact]
     public void Nvidia_frame_generation_off_sets_none_of_its_switches()
     {
-        var s = Configured(); s.FrameGeneration = FrameGeneration.Off;
+        var s = Configured(); s.FrameGeneration = FrameGeneration.Off; s.TextureMemory = TextureMemory.Engine;
         var env = Play(s, paths: WithStreamline()).Environment;
         Assert.Equal("1", env["VICTORY_DLSS"]);
         Assert.False(env.ContainsKey("VICTORY_FRAMEGEN"));
         Assert.False(env.ContainsKey("VICTORY_TEXTURE_ROOM_PERCENT"));
+        // Left on Auto, an 8 GB card still gets DLSS's own room (the upscaler's buffers) and nothing for frame generation.
+        s.TextureMemory = TextureMemory.Auto;
+        var auto = Play(s, paths: WithStreamline()).Environment;
+        Assert.False(auto.ContainsKey("VICTORY_FRAMEGEN"));
+        Assert.Equal("81", auto["VICTORY_TEXTURE_ROOM_PERCENT"]);
     }
 
     [Fact]

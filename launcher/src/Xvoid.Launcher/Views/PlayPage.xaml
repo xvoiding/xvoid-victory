@@ -48,6 +48,18 @@
                     Visibility="{Binding HasRamWarning, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="{Binding RamWarning}" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
             </Border>
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16,12" BorderBrush="{StaticResource Warn}"
+                    Visibility="{Binding HasDlssProblem, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding DlssText}" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+            </Border>
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16,12"
+                    Visibility="{Binding HasDlssOk, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding DlssText}" Style="{StaticResource Caption}" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+            </Border>
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16,12" BorderBrush="{StaticResource Warn}"
+                    Visibility="{Binding HasSaveNote, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding SaveNote}" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+            </Border>
             <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16,12" BorderBrush="{StaticResource Bad}"
                     Visibility="{Binding HasAdvice, Converter={StaticResource BoolToVis}}">
                 <StackPanel>

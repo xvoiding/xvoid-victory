@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using Microsoft.Win32;
 using Xvoid.Launcher.Core;
 
@@ -15,6 +16,12 @@ public sealed class SettingsViewModel : ObservableObject
         _changed = changed;
         BrowseGameCommand = new RelayCommand(BrowseGame);
         RecheckCommand = new RelayCommand(Recheck);
+        BackUpNowCommand = new RelayCommand(BackUpNow);
+        OpenBackupsCommand = new RelayCommand(() =>
+        {
+            Directory.CreateDirectory(_app.Paths.Backups);
+            Process.Start(new ProcessStartInfo(_app.Paths.Backups) { UseShellExecute = true });
+        });
         ResetHostCommand = new RelayCommand(() => { _app.Settings.Host = new HostProfile(); _app.Save(); Raise(nameof(HostText)); });
         // The toggle also lives on the Play and Engine pages; what depends on it here follows.
         _app.EngineChanged += () =>
@@ -26,6 +33,8 @@ public sealed class SettingsViewModel : ObservableObject
 
     public RelayCommand BrowseGameCommand { get; }
     public RelayCommand RecheckCommand { get; }
+    public RelayCommand BackUpNowCommand { get; }
+    public RelayCommand OpenBackupsCommand { get; }
     public RelayCommand ResetHostCommand { get; }
     public ObservableCollection<CheckItem> Checks { get; } = new();
 
@@ -37,6 +46,30 @@ public sealed class SettingsViewModel : ObservableObject
         Raise(name);
         Raise(nameof(CommandPreview));
         _changed();
+    }
+
+    string? _backupResult;
+    /// <summary>The newest backup, or what the last press of the button found.</summary>
+    public string BackupStatus
+    {
+        get
+        {
+            if (_backupResult is not null) return _backupResult;
+            return SaveBackup.Latest(_app.Paths.Backups) is { } d
+                ? $"Newest backup: {d.Name} ({d.LastWriteTime:g})."
+                : "No backup yet. One is made before and after each run when the saves changed.";
+        }
+    }
+
+    void BackUpNow()
+    {
+        // A manual backup is labelled, so the launcher never removes it.
+        var r = SaveBackup.Run(_app.Paths.Data, _app.Paths.Backups, DateTime.Now, "manual");
+        _backupResult = r.Problem is not null ? $"Could not back up: {r.Problem}"
+            : r.Files == 0 ? "Nothing to back up yet: no saves were found."
+            : r.Skipped ? "Already backed up: the saves have not changed since the newest backup."
+            : $"Backed up {r.Files} files to {Path.GetFileName(r.Folder)}.";
+        Raise(nameof(BackupStatus));
     }
 
     public string GamePath => S.GameExe ?? "No folder chosen";
@@ -112,7 +145,7 @@ public sealed class SettingsViewModel : ObservableObject
     {
         S.Dlss = m;
         _app.Save();
-        foreach (var n in new[] { nameof(DlssOff), nameof(DlssQuality), nameof(DlssBalanced), nameof(DlssPerformance), nameof(DlssDlaa), nameof(DlssUltraPerformance), nameof(DlssNote), nameof(CommandPreview) }) Raise(n);
+        foreach (var n in new[] { nameof(DlssOff), nameof(DlssQuality), nameof(DlssBalanced), nameof(DlssPerformance), nameof(DlssDlaa), nameof(DlssUltraPerformance), nameof(DlssNote), nameof(TextureNote), nameof(CommandPreview) }) Raise(n);
         _changed();
     }
 
@@ -123,8 +156,36 @@ public sealed class SettingsViewModel : ObservableObject
     {
         S.FrameGeneration = f;
         _app.Save();
-        foreach (var n in new[] { nameof(FrameGenReady), nameof(FrameGenOff), nameof(FrameGen2x), nameof(DlssNote), nameof(CommandPreview) }) Raise(n);
+        foreach (var n in new[] { nameof(FrameGenReady), nameof(FrameGenOff), nameof(FrameGen2x), nameof(DlssNote), nameof(TextureNote), nameof(CommandPreview) }) Raise(n);
         _changed();
+    }
+
+    public bool TextureAuto { get => S.TextureMemory == TextureMemory.Auto; set { if (value) SetTexture(TextureMemory.Auto); } }
+    public bool TextureMore { get => S.TextureMemory == TextureMemory.MoreRoom; set { if (value) SetTexture(TextureMemory.MoreRoom); } }
+    public bool TextureEngine { get => S.TextureMemory == TextureMemory.Engine; set { if (value) SetTexture(TextureMemory.Engine); } }
+    void SetTexture(TextureMemory m)
+    {
+        S.TextureMemory = m;
+        _app.Save();
+        foreach (var n in new[] { nameof(TextureAuto), nameof(TextureMore), nameof(TextureEngine), nameof(TextureNote), nameof(CommandPreview) }) Raise(n);
+        _changed();
+    }
+
+    /// <summary>What the texture memory setting comes to for the current DLSS and frame generation choices on this card.</summary>
+    public string TextureNote
+    {
+        get
+        {
+            if (S.Dlss == DlssMode.Off || !_app.Paths.HasStreamline) return "Only matters with DLSS on.";
+            var vram = _app.System.BestGpu?.VramGb;
+            var fg = S.FrameGeneration == FrameGeneration.Off ? (int?)null : S.FrameGeneration == FrameGeneration.On2x ? 2 : 0;
+            var now = TextureRoom.Percent(S.TextureMemory, vram, true, fg);
+            var engine = TextureRoom.EngineDefault(fg);
+            var card = vram is > 0 ? $"{_app.System.BestGpu!.Name}, {vram:0.#} GB" : "this card";
+            return now is null
+                ? $"For {card}: the engine's own amount (nothing is held back beyond its defaults)."
+                : $"For {card}: textures may fill {now}% of the card's memory budget" + (engine is { } e && e != now ? $" (the engine's own is {e}%)." : ".");
+        }
     }
 
     /// <summary>What DLSS and frame generation will do on this PC, as it stands now.</summary>

@@ -16,7 +16,11 @@ public sealed class PlayViewModel : ObservableObject
 
     PlayState _state;
     string _fps = "-", _ms = "-", _draws = "-", _memory = "-", _commit = "-", _ramFree = "-";
-    string? _notice, _advice, _ramWarning;
+    string? _notice, _advice, _ramWarning, _saveNote;
+    DlssReport? _dlss;
+    DateTime _startedAt;
+    bool _dlssAsked;
+    int? _frameGenX;
     // The first-start warm-up (WarmUp): the mark to write once the build has played for WarmUp.Seconds, when counting began,
     // and whether the next exit is ours (a restart) and not the person's.
     string? _warmMark;
@@ -66,6 +70,14 @@ public sealed class PlayViewModel : ObservableObject
     /// <summary>Set when little RAM is free before a start: the game can run out of memory while it loads.</summary>
     public string? RamWarning { get => _ramWarning; private set { if (Set(ref _ramWarning, value)) Raise(nameof(HasRamWarning)); } }
     public bool HasRamWarning => RamWarning is not null;
+    /// <summary>Set only when a save backup failed.</summary>
+    public string? SaveNote { get => _saveNote; private set { if (Set(ref _saveNote, value)) Raise(nameof(HasSaveNote)); } }
+    public bool HasSaveNote => SaveNote is not null;
+    /// <summary>Whether DLSS and frame generation are really doing anything, from the engine's own counts.</summary>
+    public DlssReport? Dlss { get => _dlss; private set { if (!Equals(_dlss, value)) { _dlss = value; Raise(); Raise(nameof(DlssText)); Raise(nameof(HasDlssProblem)); Raise(nameof(HasDlssOk)); } } }
+    public string? DlssText => _dlss?.Text;
+    public bool HasDlssProblem => _dlss is { Problem: true };
+    public bool HasDlssOk => _dlss is { Problem: false };
     /// <summary>What stands in the way of Play, or a hint about preparing first.</summary>
     public string? Notice { get => _notice; private set { if (Set(ref _notice, value)) Raise(nameof(HasNotice)); } }
     public bool HasNotice => Notice is not null;
@@ -95,8 +107,16 @@ public sealed class PlayViewModel : ObservableObject
         RamWarning = RamCheck.Evaluate(m.Ram, m.RamFree, RamCheck.ReadHogs(), framegen)?.Text;
     }
 
+    /// <summary>A copy of the saves when they changed since the last one. Never stops a start: a failure is only noted.</summary>
+    void BackUpSaves()
+    {
+        var r = SaveBackup.Run(_app.Paths.Data, _app.Paths.Backups, DateTime.Now);
+        if (r.Problem is not null) SaveNote = $"Saves could not be backed up: {r.Problem}";
+    }
+
     void Start()
     {
+        BackUpSaves();
         RefreshRam();
         var enginePath = _app.EnginePath!;
         var kind = _app.Kind;
@@ -127,6 +147,10 @@ public sealed class PlayViewModel : ObservableObject
             throw new InvalidOperationException($"The engine could not be started: {e.Message}");
         }
         _process = p;
+        _startedAt = DateTime.UtcNow;
+        _dlssAsked = kind == EngineKind.Nvidia && plan.Environment.ContainsKey("VICTORY_DLSS");
+        _frameGenX = plan.Environment.TryGetValue("VICTORY_FRAMEGEN_X", out var x) && int.TryParse(x, out var n) ? n : null;
+        Dlss = null;
         State = PlayState.Running;
         RamWarning = null;
         Raise(nameof(IsWarmingUp));
@@ -171,6 +195,7 @@ public sealed class PlayViewModel : ObservableObject
             FrameTime = $"{f.Ms:0}";
             Draws = f.Draws is { } d ? $"{d:N0}" : "-";
         }
+        Dlss = DlssHealth.Describe(_dlssAsked, _frameGenX, DateTime.UtcNow - _startedAt, p.DlssUpscalesTotal, p.DlssFailedSeconds, p.DlssOutOfVram, p.FrameGenShown, p.DlssOverBudgetSeconds);
         if (p.PrivateGb() is { } priv) Memory = $"{priv:0.0}";
         // Read by the launcher itself: the engine's own "memory:" line is not printed by every build.
         var now = SystemInfo.ReadMemory();
@@ -193,6 +218,7 @@ public sealed class PlayViewModel : ObservableObject
             return;
         }
         State = PlayState.Exited;
+        BackUpSaves();
         Advice = ExitAdvice.Explain(code, p.AllocationFailed, p.PipelinesRefused, p.MinFreeRamMb);
         Refresh();
         p.Dispose();

@@ -25,6 +25,20 @@ public sealed class EngineProcess : IDisposable
     public bool PipelinesRefused => _refused;
     /// <summary>The least free physical RAM, in MB, that the engine or the game's crash report named during this run.</summary>
     public double? MinFreeRamMb { get; private set; }
+
+    // DLSS and frame generation, from the engine's once-a-second lines (read on the pool's threads, polled by the page).
+    long _dlssTotal, _frameGenShown;
+    int _dlssFailedSeconds, _outOfVram, _dlssOverBudgetSeconds;
+    /// <summary>Frames upscaled by DLSS over the run, as the engine counts them.</summary>
+    public long DlssUpscalesTotal => Interlocked.Read(ref _dlssTotal);
+    /// <summary>Seconds in which the engine logged a failed DLSS upscaling.</summary>
+    public int DlssFailedSeconds => Volatile.Read(ref _dlssFailedSeconds);
+    /// <summary>Seconds in which DLSS upscaled with the card's memory past its budget: it works, but the card has no room to spare.</summary>
+    public int DlssOverBudgetSeconds => Volatile.Read(ref _dlssOverBudgetSeconds);
+    /// <summary>Warnings that DLSS could not upscale a frame for want of VRAM.</summary>
+    public int DlssOutOfVram => Volatile.Read(ref _outOfVram);
+    /// <summary>The most frames the engine has counted as shown by frame generation.</summary>
+    public long FrameGenShown => Interlocked.Read(ref _frameGenShown);
     public FrameStat? LastFrame { get; private set; }
     public MemoryStat? LastMemory { get; private set; }
 
@@ -114,6 +128,17 @@ public sealed class EngineProcess : IDisposable
 
         if (LogParser.IsAllocationFailure(line)) _allocationFailed = true;
         if (LogParser.IsPipelineRefused(line)) _refused = true;
+        if (line.Contains("DLSS", StringComparison.Ordinal))
+        {
+            if (LogParser.ParseDlssFrame(line) is { } d)
+            {
+                Interlocked.Exchange(ref _dlssTotal, Math.Max(DlssUpscalesTotal, d.TotalByDlss));
+                if (d.Failed > 0) Interlocked.Increment(ref _dlssFailedSeconds);
+                if (d.OverBudget > 0) Interlocked.Increment(ref _dlssOverBudgetSeconds);
+            }
+            else if (LogParser.ParseFrameGen(line) is { } g) Interlocked.Exchange(ref _frameGenShown, Math.Max(FrameGenShown, g.Shown));
+            else if (LogParser.IsDlssOutOfVram(line)) Interlocked.Increment(ref _outOfVram);
+        }
         if (LogParser.ParseFreeRamMb(line) is { } free && (MinFreeRamMb is null || free < MinFreeRamMb)) MinFreeRamMb = free;
 
         if (LogParser.ParseFrame(line) is { } f)

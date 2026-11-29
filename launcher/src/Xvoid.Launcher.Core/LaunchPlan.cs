@@ -32,7 +32,7 @@ public static class Plans
         ("VICTORY_SHOW_AFTER", "1"), ("VICTORY_D3D12_DRED", "light"), ("VICTORY_SKIP_PIPELINES", "none"),
     };
 
-    // The NVIDIA engine's own settings: the SETTINGS table of apps/victory/src/play.rs in trustno1-coder/VIctory-NVIDIA (d4b5d51), which
+    // The NVIDIA engine's own settings: the SETTINGS table of apps/victory/src/play.rs in trustno1-coder/VIctory-NVIDIA (e1f2eb6), which
     // is what `victory.exe` starts the game with. Its author tuned them on an RTX 5070 with 12 GB. Note LEVELS_ON_DEMAND "0":
     // the AMD set turned it on for small cards, and this engine's own set leaves it off.
     static readonly (string, string)[] NvidiaBase =
@@ -40,7 +40,7 @@ public static class Plans
         // Submission and copy machinery
         ("VICTORY_THIN", "1"), ("VICTORY_JOIN_PARTS", "8"), ("VICTORY_RELAY", "2"), ("VICTORY_RELAY_COPY", "1"),
         ("VICTORY_WIDE_BACK", "1"), ("VICTORY_CARD_REHASH_RUNS", "1"), ("VICTORY_JOIN_COPIES", "1"), ("VICTORY_CARD_STEPS", "2"),
-        ("VICTORY_CARD_AWAKE", "1"), ("VICTORY_CARD_BUFFERS_MIN_KB", "64"), ("VICTORY_INDIRECT_WINDOW", "1"),
+        ("VICTORY_CARD_BUFFERS_MIN_KB", "64"), ("VICTORY_INDIRECT_WINDOW", "1"),
         ("VICTORY_INDIRECT_BATCH", "2"), ("VICTORY_UPLOAD_AHEAD", "1"), ("VICTORY_SHOW_AFTER", "1"), ("VICTORY_MAP_THREADS", "1"),
         // A frame's texture passes within 8 ms together, helpers woken at each submission's start, and the threads a frame
         // waits for above normal priority
@@ -56,8 +56,9 @@ public static class Plans
         // Descriptor heaps' records
         ("VICTORY_HEAP_SYNC_FIRST", "1"), ("VICTORY_SYNC_IN_PLACE", "1"), ("VICTORY_SPANS_QUICK", "1"), ("VICTORY_SYNC_FINE", "1"),
         ("VICTORY_HEAP_SYNC_AT_SUBMIT", "1"),
-        // Light without the title's ray tracing
-        ("VICTORY_AMBIENT", "0.8"), ("VICTORY_AMBIENT_AIR", "1.5"), ("VICTORY_AMBIENT_SPECULAR", "1"),
+        // Light without the title's ray tracing (no AMBIENT_SPECULAR: its stand-in reflections took garbage colours, whole
+        // vehicles green or purple, and upstream turned it off by default)
+        ("VICTORY_AMBIENT", "0.8"), ("VICTORY_AMBIENT_AIR", "1.5"),
         // Rays miss every node while the structure builder is off (no purple or magenta plants from unbuilt structures),
         // and NaN in written colours becomes 0 (no black blobs spread by blur and the upscaler)
         ("VICTORY_BVH_MISS", "1"), ("VICTORY_NAN_SCRUB", "1"),
@@ -185,10 +186,11 @@ public static class Plans
                 env["VICTORY_FRAMEGEN"] = "1";
                 env["VICTORY_FRAMEGEN_X"] = framegen.ToString();
                 // Ready but off is only by choice now: frames then go through Streamline's swap chain, which costs frame rate.
-                // Frame generation takes 1.5 to 2 GB of the card's memory, which the layer otherwise fills with textures:
-                // on from the start it is left a fifth of the budget, ready but off a little less is held back.
-                env["VICTORY_TEXTURE_ROOM_PERCENT"] = framegen > 0 ? "80" : "86";
             }
+            // Frame generation takes 1.5 to 2 GB of the card's memory and DLSS some too, which the layer otherwise fills with
+            // textures. The engine's own 80 (on) and 86 (ready) suit a big card; a small one is sized to its memory (TextureRoom).
+            if (TextureRoom.Percent(s.TextureMemory, sys.BestGpu?.VramGb, true, s.FrameGeneration == FrameGeneration.Off ? null : framegen) is { } room)
+                env["VICTORY_TEXTURE_ROOM_PERCENT"] = room.ToString();
         }
 
         var res = "1440";
