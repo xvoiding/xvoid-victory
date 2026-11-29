@@ -37,6 +37,36 @@ public class EngineToggleTests
         Assert.Equal(EngineKind.Nvidia, new Settings { Engine = EngineChoice.Nvidia }.Kind(amd));
     }
 
+    [Fact]
+    public void A_laptops_rtx_card_is_the_best_gpu_even_when_the_intel_chip_reports_more_memory()
+    {
+        // Intel graphics report shared system memory, which can be more than the card's own 8 GB.
+        var sys = WithGpu("Intel(R) Iris(R) Xe Graphics", GpuVendor.Intel) with
+        {
+            Gpus = new[]
+            {
+                new GpuInfo("Intel(R) Iris(R) Xe Graphics", GpuVendor.Intel, 16, null),
+                new GpuInfo("NVIDIA GeForce RTX 4060 Laptop GPU", GpuVendor.Nvidia, 8, null),
+            },
+        };
+        Assert.Equal(GpuVendor.Nvidia, sys.BestGpu!.Vendor);
+        Assert.True(sys.Hybrid);
+    }
+
+    [Fact]
+    public void A_card_whose_memory_could_not_be_read_is_still_preferred_to_an_intel_chip()
+    {
+        var sys = WithGpu("x", GpuVendor.Intel) with
+        {
+            Gpus = new[]
+            {
+                new GpuInfo("Intel(R) UHD Graphics", GpuVendor.Intel, 0.128, null),
+                new GpuInfo("NVIDIA GeForce RTX 4060 Laptop GPU", GpuVendor.Nvidia, null, null),
+            },
+        };
+        Assert.Equal(GpuVendor.Nvidia, sys.BestGpu!.Vendor);
+    }
+
     [Theory]
     [InlineData("NVIDIA GeForce RTX 4060 Laptop GPU", true)]
     [InlineData("NVIDIA GeForce RTX 4090", true)]

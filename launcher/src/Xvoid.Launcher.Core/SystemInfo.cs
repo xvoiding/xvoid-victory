@@ -8,8 +8,11 @@ public enum GpuVendor { Unknown, Nvidia, Amd, Intel }
 
 public sealed record GpuInfo(string Name, GpuVendor Vendor, double? VramGb, string? Driver)
 {
-    /// <summary>Integrated parts report little or no dedicated memory.</summary>
-    public bool LooksIntegrated => Vendor == GpuVendor.Intel || VramGb is null or < 1.5;
+    /// <summary>
+    /// Integrated parts are Intel's, or report little dedicated memory. A card whose memory could not be read is not taken
+    /// for one: an NVIDIA or AMD card with no size is still a card.
+    /// </summary>
+    public bool LooksIntegrated => Vendor == GpuVendor.Intel || VramGb is < 1.5;
 }
 
 public sealed record SystemSnapshot(
@@ -23,8 +26,11 @@ public sealed record SystemSnapshot(
     IReadOnlyList<GpuInfo> Gpus,
     double? CacheDriveFreeGb)
 {
-    /// <summary>The adapter most likely to be the fast one.</summary>
-    public GpuInfo? BestGpu => Gpus.OrderByDescending(g => g.VramGb ?? 0).FirstOrDefault();
+    /// <summary>
+    /// The adapter most likely to be the fast one: a discrete card before an integrated part (an Intel graphics chip can report
+    /// shared memory larger than the card's own), then the one with the most memory.
+    /// </summary>
+    public GpuInfo? BestGpu => Gpus.OrderBy(g => g.LooksIntegrated).ThenByDescending(g => g.VramGb ?? 0).FirstOrDefault();
     public bool Hybrid => Gpus.Count > 1 && Gpus.Any(g => g.LooksIntegrated) && Gpus.Any(g => !g.LooksIntegrated);
 }
 

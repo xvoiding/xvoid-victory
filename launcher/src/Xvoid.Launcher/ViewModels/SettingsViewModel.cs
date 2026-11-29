@@ -134,8 +134,9 @@ public sealed class SettingsViewModel : ObservableObject
         {
             if (S.Dlss == DlssMode.Off) return "DLSS is off: the game upscales itself.";
             if (!_app.Paths.HasStreamline) return "DLSS needs NVIDIA's files: use \"Get NVIDIA DLSS files\" on the Prepare page. Until then the game upscales itself.";
-            var gpu = _app.System.BestGpu?.Name ?? "";
-            if (S.FrameGeneration == FrameGeneration.On2x && !EngineKinds.HasDlssFrameGeneration(gpu))
+            // Any card in the PC counts: a laptop's Intel chip must not hide its RTX 40.
+            var canFrameGen = _app.System.Gpus.Any(g => EngineKinds.HasDlssFrameGeneration(g.Name));
+            if (S.FrameGeneration == FrameGeneration.On2x && !canFrameGen)
                 return "2x frame generation needs an RTX 40 series card or newer; this one is not, so it will not work.";
             if (S.FrameGeneration == FrameGeneration.On2x)
                 return "DLSS and 2x frame generation are on. Frame generation doubles what is shown, not what the game can compute: a low frame rate before it stays choppy.";
