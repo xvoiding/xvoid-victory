@@ -190,6 +190,24 @@ public sealed class TextureRoomAndBackupTests : IDisposable
     }
 
     [Fact]
+    public void The_newest_run_log_gives_the_lowest_budget_from_its_two_ends_only()
+    {
+        var logs = Path.Combine(_dir, "logs");
+        Directory.CreateDirectory(logs);
+        File.WriteAllText(Path.Combine(logs, "run-20261128-000000.log"), "the card's own: budget 5000 MB, in use 1 MB\n");
+        var lines = new List<string> { "INFO the card's own: budget 7188 MB, in use 77 MB" };
+        lines.AddRange(Enumerable.Repeat("INFO " + new string('x', 200) + " (80.0 % of a budget of 4000 MB; ", 20)); // the middle, never read
+        File.WriteAllText(Path.Combine(logs, "run-20261129-000000.log"), string.Join('\n', lines) + "\nINFO the texture queue's room: 1 MB (80.0 % of a budget of 6693 MB; 5098 MB\n");
+        File.SetLastWriteTimeUtc(Path.Combine(logs, "run-20261128-000000.log"), new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(Path.Combine(logs, "run-20261129-000000.log"), new DateTime(2026, 11, 29, 0, 0, 0, DateTimeKind.Utc));
+        // read in full (the file is smaller than head + tail), the lowest of the newest log wins: the middle line's 4000
+        Assert.Equal(4000, LogHygiene.LastCardBudgetMb(logs, 500_000, 500_000));
+        // only the two ends: the head has 7188, the tail 6693, and the middle's 4000 is never read
+        Assert.Equal(6693, LogHygiene.LastCardBudgetMb(logs, 120, 90));
+        Assert.Null(LogHygiene.LastCardBudgetMb(Path.Combine(_dir, "nologs")));
+    }
+
+    [Fact]
     public void Dlss_is_called_failing_working_or_too_early()
     {
         var s = TimeSpan.FromSeconds;

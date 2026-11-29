@@ -19,6 +19,7 @@ public sealed class AppModel : ObservableObject
         Settings = Settings.Load(Paths.SettingsFile);
         Engines = new EngineManager(Paths);
         UpgradePreparedMarks();
+        SeedCardBudget();
         _system = SystemInfo.Read(Paths.Cache);
         RefreshChecks();
     }
@@ -46,6 +47,18 @@ public sealed class AppModel : ObservableObject
         foreach (var kind in new[] { EngineKind.Nvidia, EngineKind.Amd })
             changed |= PreparedMarks.Upgrade(Settings, kind, LabelFor(kind), PreparedMarks.Stamp(Engines.Resolve(Settings, kind)));
         if (changed) Save();
+    }
+
+    /// <summary>
+    /// The texture memory setting is sized from the card's memory budget, which only a run's log says. A new launcher has not seen
+    /// a run end yet, so the newest log already on the disk gives the first one.
+    /// </summary>
+    void SeedCardBudget()
+    {
+        if (Settings.CardBudgetMb >= 1500) return;
+        if (LogHygiene.LastCardBudgetMb(Paths.Logs) is not { } mb) return;
+        Settings.CardBudgetMb = mb;
+        Save();
     }
 
     /// <summary>What a finished prepare is recorded against: the installed program's hash.</summary>

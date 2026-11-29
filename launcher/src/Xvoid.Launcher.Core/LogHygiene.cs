@@ -40,4 +40,30 @@ public static class LogHygiene
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
+
+    /// <summary>
+    /// The lowest card memory budget, in MB, that the engine logged near the start and near the end of its newest run log in
+    /// <paramref name="logsDir"/> (a log can be 60 MB, so only its two ends are read). Null when there is none.
+    /// </summary>
+    public static int? LastCardBudgetMb(string logsDir, int headBytes = 400_000, int tailBytes = 1_500_000)
+    {
+        try
+        {
+            var newest = new DirectoryInfo(logsDir).GetFiles("run-*.log").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+            if (newest is null) return null;
+            int? low = null;
+            using var fs = new FileStream(newest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            foreach (var (from, count) in new[] { (0L, (long)headBytes), (Math.Max(headBytes, fs.Length - tailBytes), (long)tailBytes) })
+            {
+                if (from >= fs.Length) continue;
+                fs.Seek(from, SeekOrigin.Begin);
+                var buf = new byte[Math.Min(count, fs.Length - from)];
+                var read = fs.Read(buf, 0, buf.Length);
+                foreach (var line in System.Text.Encoding.UTF8.GetString(buf, 0, read).Split('\n'))
+                    if (LogParser.ParseCardBudgetMb(line) is { } mb && (low is null || mb < low)) low = mb;
+            }
+            return low;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
 }
