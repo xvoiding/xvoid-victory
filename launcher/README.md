@@ -60,6 +60,17 @@ City's in that local copy only (both optional), builds it with CMake and Visual 
 game folder's `shvi` folder with the full native table. The switch then makes Play set `VICTORY_LOAD_DLLS` for the engine
 (the NVIDIA engine only; the AMD one is a pinned upstream commit without the loader). Off by default.
 
+The installer also adds Xvoid's own rows to that local copy of the trainer, on the Weapons page under "Fun": **explosive
+bullets**, **fire bullets**, **explosive punches** and **fire punches**, with the explosion type for each, a blast strength and
+an aim distance (`Mods/xvoid_fun.inc`, written beside the script and pulled in by one `#include` line and one menu group).
+GTA VI's native table has none of the three natives GTA V trainers use for this (`SET_EXPLOSIVE_AMMO_THIS_FRAME`,
+`SET_FIRE_AMMO_THIS_FRAME`, `SET_EXPLOSIVE_MELEE_THIS_FRAME`) and none that says where a bullet landed, so the rows do it by
+hand: an explosion (`ADD_EXPLOSION`) at the ped or vehicle on the camera's line, else at a bullet impact found by stepping along
+that line, else `Aim distance` metres out; for punches, at the melee target or the nearest ped when a melee move starts. "Fire" is
+the same with another explosion type (3, a molotov in GTA V; the numbers are GTA V's and unchecked for GTA VI, so they can be
+changed in the menu). Every shot or punch is logged to `shvi.log` as `trainer: fun ...` with how the spot was found. Untested in
+the game as of this writing; blasts hurt the player too, so Invincible or a lower strength helps.
+
 ### What it assumes about the GPU
 
 The shader cache is keyed by the host GPU's wave size and view limit. The launcher learns both from the engine's own log

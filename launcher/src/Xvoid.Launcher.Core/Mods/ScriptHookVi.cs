@@ -55,7 +55,7 @@ public static class ScriptHookVi
         if (!File.Exists(TrainerPlugin(gameFolder))) missing.Add("the trainer");
         if (!File.Exists(NativeTable(gameFolder))) missing.Add("the native table");
         return missing.Count == 0
-            ? new(ScriptHookState.Ready, "Installed.")
+            ? new(ScriptHookState.Ready, HasFunRows(gameFolder) ? "Installed." : "Installed. Build and install again to add the Fun rows (explosive and fire bullets and punches).")
             : new(ScriptHookState.Incomplete, "Installed, but " + string.Join(" and ", missing) + " is missing. Build and install again.");
     }
 
@@ -84,6 +84,26 @@ public static class ScriptHookVi
         return "F4";
     }
 
+    /// <summary>Whether this install has Xvoid's Fun rows (the installer says so in its marker file).</summary>
+    public static bool HasFunRows(string gameFolder)
+    {
+        try
+        {
+            var marker = Path.Combine(Folder(gameFolder), "xvoid-install.txt");
+            return File.Exists(marker) && File.ReadLines(marker).Any(l => l.Trim() == "fun yes");
+        }
+        catch (IOException) { return false; }
+    }
+
+    /// <summary>The trainer rows the installer adds (an embedded copy of xvoid_fun.inc).</summary>
+    public static string FunSource()
+    {
+        using var stream = typeof(ScriptHookVi).Assembly.GetManifestResourceStream("xvoid_fun.inc")
+            ?? throw new InvalidOperationException("The Fun rows are not in this build.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
     /// <summary>The installer's text (an embedded copy of Install-ScriptHookVI.ps1).</summary>
     public static string InstallerScript()
     {
@@ -100,6 +120,8 @@ public static class ScriptHookVi
         var path = Path.Combine(folder, "Install-ScriptHookVI.ps1");
         // A byte order mark: Windows PowerShell 5.1 reads a file without one as the ANSI code page.
         File.WriteAllText(path, InstallerScript(), new System.Text.UTF8Encoding(true));
+        // The trainer rows go beside it: the script copies them into the source it fetches.
+        File.WriteAllText(Path.Combine(folder, "xvoid_fun.inc"), FunSource(), new System.Text.UTF8Encoding(false));
         return path;
     }
 

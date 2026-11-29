@@ -118,6 +118,25 @@ try {
         Patch $ui 'Color switchOn{52, 211, 153, 255}' 'Color switchOn{0, 229, 255, 255}' 'switches that are on: cyan'
     }
 
+    # The Fun rows (explosive and fire bullets and punches) are Xvoid's own code, xvoid_fun.inc beside this script. It is added to the
+    # trainer's source as one #include and one menu group; the author's files are otherwise left as they are.
+    $funDone = $false
+    Step 'Fun rows: explosive and fire bullets and punches'
+    $trainerDir = Join-Path $Work 'samples\trainer'
+    $funSource = Join-Path $PSScriptRoot 'xvoid_fun.inc'
+    if (Test-Path -LiteralPath $funSource) {
+        Copy-Item -LiteralPath $funSource -Destination (Join-Path $trainerDir 'xvoid_fun.inc') -Force
+        $hpp = Join-Path $trainerDir 'trainer.hpp'
+        $groupAt = '{C::Weapons, "Ammo", {"weapon.infclip",'
+        $groupNew = '{C::Weapons, "Fun", {"fun.explobullets", "fun.firebullets", "fun.explopunch", "fun.firepunch", "fun.blasttype", "fun.firetype", "fun.blastsize", "fun.range"}},' + "`n            " + $groupAt
+        Patch $hpp $groupAt $groupNew 'Weapons page: a Fun group at the top'
+        $hookAt = '[](Ctx& c, Feature& f) { A::SET_PED_DROPS_WEAPONS_WHEN_DEAD(c.ped, 0, !f.on); });'
+        Patch $hpp $hookAt ($hookAt + "`n" + '#include "xvoid_fun.inc"') 'Weapons page: the Fun features'
+        $funDone = (Get-Content -LiteralPath $hpp -Raw).Contains('#include "xvoid_fun.inc"')
+    } else {
+        Warn 'xvoid_fun.inc is not next to this script, so the Fun rows were left out'
+    }
+
     Step 'Building (a few minutes the first time)'
     $buildDir = Join-Path $Work 'build'
     $dist = Join-Path $Work 'dist'
@@ -155,6 +174,7 @@ try {
     Set-Content -LiteralPath (Join-Path $target 'xvoid-install.txt') -Value @(
         "ScriptHook VI $Commit",
         "key $Key, theme $Theme",
+        "fun $(if ($funDone) { 'yes' } else { 'no' })",
         "built by the Xvoid launcher on $(Get-Date -Format s)"
     )
 

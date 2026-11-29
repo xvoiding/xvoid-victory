@@ -135,6 +135,57 @@ public class ScriptHookTests
     }
 
     [Fact]
+    public void The_fun_rows_are_embedded_and_name_the_natives_they_stand_in_for()
+    {
+        var fun = ScriptHookVi.FunSource();
+        foreach (var id in new[] { "fun.explobullets", "fun.firebullets", "fun.explopunch", "fun.firepunch", "fun.blasttype", "fun.firetype", "fun.blastsize", "fun.range" })
+            Assert.Contains($"\"{id}\"", fun);
+        Assert.Contains("ADD_EXPLOSION", fun);
+        Assert.All(fun, c => Assert.True(c < 128, "the include is read as ANSI by MSVC without a byte order mark, so it stays ASCII"));
+    }
+
+    [Fact]
+    public void The_installer_adds_the_fun_rows_with_two_single_line_patches()
+    {
+        // Single lines only: the author's files may have Windows line endings, which a multi-line match would miss.
+        var script = ScriptHookVi.InstallerScript();
+        Assert.Contains("xvoid_fun.inc", script);
+        Assert.Contains("{C::Weapons, \"Ammo\", {\"weapon.infclip\",", script);
+        Assert.Contains("A::SET_PED_DROPS_WEAPONS_WHEN_DEAD(c.ped, 0, !f.on); });", script);
+        Assert.Contains("\"fun $(if ($funDone)", script);
+        // every id the group lists is one the include registers
+        var fun = ScriptHookVi.FunSource();
+        foreach (var id in new[] { "fun.explobullets", "fun.firebullets", "fun.explopunch", "fun.firepunch", "fun.blasttype", "fun.firetype", "fun.blastsize", "fun.range" })
+            Assert.Contains($"\"{id}\"", script);
+    }
+
+    [Fact]
+    public void The_installer_is_written_with_the_fun_rows_beside_it()
+    {
+        var dir = Directory.CreateTempSubdirectory("xvoid-script").FullName;
+        ScriptHookVi.WriteInstaller(dir);
+        var inc = Path.Combine(dir, "xvoid_fun.inc");
+        Assert.True(File.Exists(inc));
+        Assert.Equal(ScriptHookVi.FunSource(), File.ReadAllText(inc));
+        Assert.NotEqual(new byte[] { 0xEF, 0xBB, 0xBF }, File.ReadAllBytes(inc)[..3]);
+    }
+
+    [Fact]
+    public void An_install_without_the_fun_rows_says_to_build_again_and_one_with_them_does_not()
+    {
+        var game = GameFolder();
+        var old = ScriptHookVi.Check(game);
+        Assert.Equal(ScriptHookState.Ready, old.State);
+        Assert.Contains("Fun rows", old.Summary);
+        Assert.False(ScriptHookVi.HasFunRows(game));
+
+        File.WriteAllLines(Path.Combine(game, "shvi", "xvoid-install.txt"), new[] { "ScriptHook VI abc", "key F8, theme ViceCity", "fun yes" });
+        Assert.True(ScriptHookVi.HasFunRows(game));
+        Assert.Equal("Installed.", ScriptHookVi.Check(game).Summary);
+        Assert.Equal("F8", ScriptHookVi.MenuKey(game));
+    }
+
+    [Fact]
     public void The_installer_arguments_quote_the_paths_and_carry_the_choices()
     {
         var args = ScriptHookVi.InstallerArguments(@"C:\a b\Install.ps1", @"D:\Xbox Series X GTA 6", @"C:\w x", viceCity: true, f8: true);

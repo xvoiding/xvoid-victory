@@ -6,5 +6,7 @@
   <ItemGroup>
     <!-- Builds ScriptHook VI on the person's PC; written out and run from a console when asked (Mods/ScriptHookVi.cs). -->
     <EmbeddedResource Include="Mods\Install-ScriptHookVI.ps1" LogicalName="Install-ScriptHookVI.ps1" />
+    <!-- The trainer rows the installer adds to the author's source (explosive and fire bullets and punches), written out beside it. -->
+    <EmbeddedResource Include="Mods\xvoid_fun.inc" LogicalName="xvoid_fun.inc" />
   </ItemGroup>
 </Project>
