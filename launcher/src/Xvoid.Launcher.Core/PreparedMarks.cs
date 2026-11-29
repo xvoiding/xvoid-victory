@@ -16,16 +16,22 @@ public static class PreparedMarks
     static readonly object Gate = new();
     static readonly Dictionary<string, (long Length, DateTime Written, string Hash)> Known = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The first 16 hex digits of the program's SHA-256, kept until the file's size or time changes.</summary>
+    /// <summary>The first 16 hex digits of the program's SHA-256, read from the file every time.</summary>
     public static string Hash16(string exe)
+    {
+        using var stream = File.OpenRead(exe);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant()[..16];
+    }
+
+    /// <summary>The same hash, kept until the file's size or time changes; the pages ask for it often.</summary>
+    static string CachedHash16(string exe)
     {
         var info = new FileInfo(exe);
         lock (Gate)
         {
             if (Known.TryGetValue(info.FullName, out var k) && k.Length == info.Length && k.Written == info.LastWriteTimeUtc) return k.Hash;
         }
-        using var stream = File.OpenRead(exe);
-        var hash = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant()[..16];
+        var hash = Hash16(exe);
         lock (Gate) Known[info.FullName] = (info.Length, info.LastWriteTimeUtc, hash);
         return hash;
     }
@@ -34,7 +40,7 @@ public static class PreparedMarks
     public static string? Stamp(string? exe)
     {
         if (exe is null) return null;
-        try { return Prefix + Hash16(exe); }
+        try { return Prefix + CachedHash16(exe); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
