@@ -86,6 +86,8 @@ public sealed class Settings
     public bool WarmUp { get; set; } = true;
     /// <summary>NVIDIA engine: play with mouse and keyboard (ItsMK1's patches, in the engine). Keys are in bindings.ini.</summary>
     public bool MouseKeyboard { get; set; }
+    /// <summary>Borderless full screen (the NVIDIA engine's VICTORY_FULLSCREEN): the screen's size, the picture kept 16:9.</summary>
+    public bool Fullscreen { get; set; } = true;
     /// <summary>Load ScriptHook VI (the trainer: spawning, god mode, weapons...) into the game. Off by default: it hooks the running game.</summary>
     public bool ScriptHook { get; set; }
     /// <summary>What the installer was last asked for, so a rebuild repeats it.</summary>

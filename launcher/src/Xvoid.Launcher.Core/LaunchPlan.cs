@@ -98,6 +98,10 @@ public static class Plans
         var (env, console) = kind == EngineKind.Nvidia ? NvidiaEnvironment(s, sys, paths) : AmdEnvironment(s, sys, paths);
         // ScriptHook VI, when it is on, installed, and this engine can load it (Mods page).
         if (ScriptHookVi.DllToLoad(s, kind) is { } hook) env[ScriptHookVi.EngineVariable] = hook;
+        // Borderless full screen, said outright either way so a stray value in the person's own environment cannot decide.
+        // The NVIDIA engine has it; the AMD fork is a pinned commit that predates it. A value the person put in the
+        // extra environment ("stretch" fills the screen without keeping the shape) stays.
+        if (kind == EngineKind.Nvidia) env.TryAdd("VICTORY_FULLSCREEN", s.Fullscreen ? "1" : "0");
         var args = new List<string> { "run", s.GameExe, "--execute", "--console", console, "--unimplemented", "trap" };
         return new LaunchPlan(enginePath, args, env, Path.GetDirectoryName(enginePath)!);
     }

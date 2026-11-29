@@ -106,6 +106,15 @@
                     <Grid Margin="0,18,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <StackPanel>
+                            <TextBlock Text="Full screen" FontWeight="SemiBold" />
+                            <TextBlock Text="A window with no border the size of your screen. The picture keeps its 16:9 shape, so a 1080p or 1440p monitor is filled and other shapes get black bars. Takes effect at the next start. NVIDIA engine only." Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Fullscreen, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Grid Margin="0,18,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
                             <TextBlock Text="Mouse and keyboard" FontWeight="SemiBold" />
                             <TextBlock Text="Play without a controller: WASD, mouse to aim and shoot, Esc for the menu. F1 frees the mouse and changes keys in the game." Style="{StaticResource Caption}" TextWrapping="Wrap" />
                             <TextBlock Style="{StaticResource Caption}" Foreground="{StaticResource Faint}" TextWrapping="Wrap"><Run Text="Keys and sensitivity:" /> <Run Text="{Binding BindingsFile, Mode=OneWay}" /></TextBlock>

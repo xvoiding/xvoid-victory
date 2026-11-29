@@ -42,6 +42,13 @@ Both repairs are offered, never applied on their own.
 Engine builds live in `engines\nvidia\<tag>` and `engines\amd\<tag>`; the saves are shared. Translated shaders and built pipelines are remembered against the engine program itself (a hash of `victory.exe`), not its tag, so a rebuild of the same code under a new tag does not ask for them again; a program that changed does. An older launcher's one cache
 is moved to `cache\nvidia`, the engine it was made for, and its engine builds are downloaded again.
 
+### Full screen
+
+Settings, Full screen (on by default, NVIDIA engine) sets the engine's `VICTORY_FULLSCREEN=1`: a borderless window the size of the
+primary screen with the picture kept in proportion (16:9 fills a 1080p or 1440p monitor, other shapes get black bars; "stretch" in
+the extra environment fills regardless). The picture itself is still drawn at the Series X size (2560x1440) and scaled by Windows;
+the Low memory preset's Series S profile draws at 1920x1080, which a 1080p monitor shows one to one.
+
 ### Mods: ScriptHook VI
 
 Settings, Mods turns on [ScriptHook VI](https://github.com/modpapi/scripthook-vi), a script hook and trainer for story mode

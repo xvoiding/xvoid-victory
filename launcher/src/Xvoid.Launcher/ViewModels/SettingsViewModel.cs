@@ -268,6 +268,7 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool WarmUp { get => S.WarmUp; set { S.WarmUp = value; Commit(); } }
     public bool MouseKeyboard { get => S.MouseKeyboard; set { S.MouseKeyboard = value; Commit(); } }
+    public bool Fullscreen { get => S.Fullscreen; set { S.Fullscreen = value; Commit(); } }
     public string BindingsFile => _app.Paths.Bindings;
 
     public int TextureBudgetMb { get => S.TextureBudgetMb; set { S.TextureBudgetMb = Math.Clamp(value, 0, 16384); Commit(); } }
