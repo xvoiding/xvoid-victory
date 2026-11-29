@@ -15,6 +15,7 @@ public sealed class SettingsViewModel : ObservableObject
     {
         _app = app;
         _changed = changed;
+        Keys = new KeysViewModel(app, changed);
         BrowseGameCommand = new RelayCommand(BrowseGame);
         RecheckCommand = new RelayCommand(Recheck);
         BackUpNowCommand = new RelayCommand(BackUpNow);
@@ -39,6 +40,8 @@ public sealed class SettingsViewModel : ObservableObject
         Recheck();
     }
 
+    /// <summary>Settings, Keys: the mouse and keyboard keys.</summary>
+    public KeysViewModel Keys { get; }
     public RelayCommand BrowseGameCommand { get; }
     public RelayCommand RecheckCommand { get; }
     public RelayCommand BackUpNowCommand { get; }

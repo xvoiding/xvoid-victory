@@ -284,16 +284,20 @@ public static class Plans
     /// VICTORY_HOME keeps them inside the launcher's folder, where Play looks for them.
     /// </summary>
     /// <summary>
-    /// Puts the engine's default mouse and keyboard bindings (bindings.ini, shipped beside victory.exe) in the launcher's
-    /// folder the first time; after that the file is the player's and is not touched. True when the file is there.
+    /// Makes sure the mouse and keyboard bindings file exists (the keys of the chosen control scheme, written the first time), and
+    /// that a file an older launcher copied from the engine, with none of its keys changed, gets the Default layout (see
+    /// <see cref="Keybinds.MigrateOldDefault"/>). A file the person changed is not touched. True when the file is there.
     /// </summary>
-    public static bool EnsureBindings(AppPaths paths, string enginePath)
+    public static bool EnsureBindings(AppPaths paths, ControlScheme scheme = ControlScheme.Default)
     {
-        if (File.Exists(paths.Bindings)) return true;
-        var template = Path.Combine(Path.GetDirectoryName(enginePath) ?? "", "bindings.ini");
-        if (!File.Exists(template)) return false;
-        try { File.Copy(template, paths.Bindings, overwrite: false); }
+        if (File.Exists(paths.Bindings))
+        {
+            Keybinds.MigrateOldDefault(paths, scheme);
+            return true;
+        }
+        try { Keybinds.Save(paths, Keybinds.Template(scheme)); }
         catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         return File.Exists(paths.Bindings);
     }
 

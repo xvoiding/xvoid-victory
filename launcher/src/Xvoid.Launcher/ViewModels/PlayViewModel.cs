@@ -121,7 +121,7 @@ public sealed class PlayViewModel : ObservableObject
         var enginePath = _app.EnginePath!;
         var kind = _app.Kind;
         // Mouse and keyboard: the engine's default keys are put in the launcher's folder the first time.
-        if (_app.Settings.MouseKeyboard && kind == EngineKind.Nvidia) Plans.EnsureBindings(_app.Paths, enginePath);
+        if (_app.Settings.MouseKeyboard && kind == EngineKind.Nvidia) Plans.EnsureBindings(_app.Paths, _app.Settings.ControlScheme);
         var plan = Plans.Play(_app.Settings, _app.System, _app.Paths, enginePath, kind);
         // A build that has never been run plays once for a few seconds and starts again (see WarmUp).
         _warmMark = null; _warmBegan = null; _warmRestart = false;

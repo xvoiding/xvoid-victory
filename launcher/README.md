@@ -36,11 +36,34 @@ Both repairs are offered, never applied on their own.
 | Texture levels made on demand | never, except in the Low memory preset | on cards under 12 GB |
 | Ambient light stand-in | on (the engine's default), can be turned off | off, can be turned on |
 | DLSS, frame generation | yes: needs the files from Prepare; DLSS from DLAA to ultra performance; frame generation is RTX 40 series and newer, 2x, off by default ("ready" costs frame rate). It adds shown frames, not render speed: a low frame rate before it stays choppy | no |
-| Mouse and keyboard | yes (Settings; keys in `bindings.ini` in the launcher's folder, F1 in the game) | no |
+| Mouse and keyboard | yes (Settings, Keys; the file is `bindings.ini` in the launcher's folder, F1 in the game edits it too) | no |
 | Cache | `cache\nvidia` | `cache\amd` |
 
 Engine builds live in `engines\nvidia\<tag>` and `engines\amd\<tag>`; the saves are shared. Translated shaders and built pipelines are remembered against the engine program itself (a hash of `victory.exe`), not its tag, so a rebuild of the same code under a new tag does not ask for them again; a program that changed does. An older launcher's one cache
 is moved to `cache\nvidia`, the engine it was made for, and its engine builds are downloaded again.
+
+### Keys (mouse and keyboard)
+
+Settings, Keys lists every button the engine turns a key into, each with two key boxes: click a box, press the key or mouse button
+you want (Esc cancels, a second click on the waiting box is the left mouse button, a right-click on a box clears it). Changes are
+written to `bindings.ini` at once and apply at the next start; the page reads the file again whenever it is shown, because the
+game's own F1 menu (KEY BINDINGS) edits the same file. Two buttons on one key are flagged. Esc and F1 can't be picked there (Esc
+cancels the box, F1 is the engine's menu); Esc is already the pause button, and any other key can be typed into the file.
+
+The engine presses a controller's buttons, so what a key does is the game's: GTA VI has two control schemes (the game's Settings,
+Control Scheme), and the Keys card has a preset for each so the labels and the keys agree.
+
+| | Default | Classic |
+|---|---|---|
+| Run | Shift (a click of the left stick, tap again to sprint) | Shift (A) |
+| Jump / climb | Space (A) | Space (X) |
+| Crouch | C (B) | C (a click of the left stick; Ctrl too) |
+| Melee | E (X) | R (B) |
+
+Up to v0.1.14 the file was the Classic layout while the game starts on Default, which is why Shift jumped. A file that still has the
+old layout, untouched, is moved to the Default one when the page or Play first sees it (the old one is kept as `bindings.ini.old`);
+a file with any key changed is never touched, and "Reset keys" puts a preset back (the mouse sensitivity is kept). The keys have not
+been tried in the game from this machine.
 
 ### Full screen
 

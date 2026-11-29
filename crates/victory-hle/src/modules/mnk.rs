@@ -303,6 +303,22 @@ mod tests {
         assert_eq!(b.axes[1], [1]);
         assert_eq!(b.axes[0], [2]);
         assert!(b.buttons.contains(&(b'F', Y)));
+    }
+
+    #[test]
+    fn shipped_profile_runs_on_shift_and_crouches_on_c() {
+        // GTA VI's Default scheme: a click of the left stick runs (again to sprint), B crouches, A jumps.
+        let b = parse(include_str!("../../../../bindings.ini")).unwrap();
+        assert!(b.buttons.contains(&(16, LEFT_STICK)));
+        assert!(b.buttons.contains(&(b'C', B)));
+        assert!(b.buttons.contains(&(32, A)));
+        assert!(b.buttons.contains(&(b'E', X)));
+        // no key is on two buttons, or the one press would do both
+        let mut keys: Vec<u8> = b.buttons.iter().map(|(k, _)| *k).chain(b.axes.iter().flatten().copied()).collect();
+        keys.sort_unstable();
+        let n = keys.len();
+        keys.dedup();
+        assert_eq!(keys.len(), n);
         assert!(parse("RT=NotAKey").is_err());
     }
 }

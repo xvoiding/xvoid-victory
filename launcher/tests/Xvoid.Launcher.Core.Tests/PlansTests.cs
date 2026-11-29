@@ -266,10 +266,9 @@ public class PlansTests
         // No bindings yet: off, rather than a start whose keys do nothing.
         Assert.False(Play(s, paths: paths).Environment.ContainsKey("VICTORY_MNK"));
 
-        var engine = Path.Combine(paths.Root, "engine");
-        Directory.CreateDirectory(engine);
-        File.WriteAllText(Path.Combine(engine, "bindings.ini"), "MoveUp = W\n");
-        Assert.True(Plans.EnsureBindings(paths, Path.Combine(engine, "victory.exe")));
+        // The launcher writes the keys of the game's Default scheme itself.
+        Assert.True(Plans.EnsureBindings(paths));
+        Assert.Contains("LS = Shift", File.ReadAllText(paths.Bindings));
         var env = Play(s, paths: paths).Environment;
         Assert.Equal("1", env["VICTORY_MNK"]);
         Assert.Equal(paths.Bindings, env["VICTORY_MNK_BINDINGS"]);
@@ -280,13 +279,10 @@ public class PlansTests
     public void The_players_own_bindings_are_never_overwritten()
     {
         var paths = new AppPaths(Directory.CreateTempSubdirectory("xvoid-mnk2").FullName);
-        var engine = Path.Combine(paths.Root, "engine");
-        Directory.CreateDirectory(engine);
-        File.WriteAllText(Path.Combine(engine, "bindings.ini"), "MoveUp = W\n");
         File.WriteAllText(paths.Bindings, "MoveUp = Up\n");
-        Assert.True(Plans.EnsureBindings(paths, Path.Combine(engine, "victory.exe")));
+        Assert.True(Plans.EnsureBindings(paths));
         Assert.Equal("MoveUp = Up\n", File.ReadAllText(paths.Bindings));
-        Assert.False(Plans.EnsureBindings(new AppPaths(Directory.CreateTempSubdirectory("xvoid-mnk3").FullName), Path.Combine(engine, "x", "victory.exe")));
+        Assert.False(File.Exists(paths.Bindings + ".old"));
     }
 
     [Fact]
