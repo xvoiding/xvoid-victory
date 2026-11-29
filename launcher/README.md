@@ -109,6 +109,26 @@ the same with another explosion type (3, a molotov in GTA V; the numbers are GTA
 changed in the menu). Every shot or punch is logged to `shvi.log` as `trainer: fun ...` with how the spot was found. Untested in
 the game as of this writing; blasts hurt the player too, so Invincible or a lower strength helps.
 
+It also adds the **LEONIDA-X menu** (`Mods/xvoid_leonida.inc`), the first entry of the in-game menu (F8, or F4 if that is the
+menu key chosen in Settings). It is the trainer's own menu with a curated front page and new rows, not a different mod:
+Player (heal, god mode, bulletproof / fireproof / explosion-proof, no fall damage, no ragdoll, infinite ammo and stamina, fast
+run, a no-clip that flies where the camera looks: W/S/A/D, Space up, C or Ctrl down, Shift faster), Character (Play as Jason or
+Lucia, or anyone you saved with "Save the person nearest me", and "Back to yourself"; real outfits are the natives
+`_GET_PERSCHAR_OUTFIT` / `_SET_PERSCHAR_OUTFIT`, which the menu learns while you play), Vehicle (spawn from a list that fills with
+every vehicle you pass and that you can search by typing, repair & clean, flip, boost, invincible, engine, power, launch
+yourself), Weapons, World (waypoint, time presets, freeze time, weather, slow motion, clear area, No NPCs) and Hotkeys: F5 spawn
+vehicle, F6 give every weapon, F7 clear wanted, F4 never wanted (F8 when the menu is on F4), F9 god mode, F10 spawn a companion,
+F11 place a prop, F12 entity inspector (written to `shvi.log`). Rows whose natives or arguments are guesses (the proofs, no-clip,
+Play as, outfits, companion, No NPCs) need "Allow experimental rows" on the LEONIDA-X page.
+
+What it does **not** have, because this build's native table has no name for it: locking the relationship level or the criminal
+profile, skipping missions / checkpoints / cutscenes, and anything for clothes (take off, a list of pieces, "Remember as
+clothing"). Vehicle names are not available either (the game gives a model key, not a name), so the list shows the key unless you
+write `Name  0xKEY` lines in `shvi\trainer_models.txt`. Saved people, learned characters and outfits are kept in
+`shvi\xvoid_leonida.txt`. The installer adds all of it or none of it (every line it changes must still be in the author's file).
+The logic was checked against the trainer's own fake host on a build machine (141 checks, the include compiled with g++); none of
+it has been run in the game yet.
+
 ### What it assumes about the GPU
 
 The shader cache is keyed by the host GPU's wave size and view limit. The launcher learns both from the engine's own log

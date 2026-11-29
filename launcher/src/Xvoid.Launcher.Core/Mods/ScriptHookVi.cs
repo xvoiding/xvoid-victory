@@ -90,6 +90,9 @@ public static class ScriptHookVi
     /// <summary>Whether this install tells the engine when the player is in a vehicle (the driving keys of the Keys page need it).</summary>
     public static bool HasDriveHook(string gameFolder) => MarkerSays(gameFolder, "drive yes");
 
+    /// <summary>Whether this install has the LEONIDA-X menu (the curated menu, hotkeys, Play as, no-clip).</summary>
+    public static bool HasLeonidaMenu(string gameFolder) => MarkerSays(gameFolder, "leonida yes");
+
     static bool MarkerSays(string gameFolder, string line)
     {
         try
@@ -106,6 +109,7 @@ public static class ScriptHookVi
         var missing = new List<string>();
         if (!HasFunRows(gameFolder)) missing.Add("the Fun rows (explosive and fire bullets and punches)");
         if (!HasDriveHook(gameFolder)) missing.Add("the switch for the driving keys (mouse and keyboard)");
+        if (!HasLeonidaMenu(gameFolder)) missing.Add("the LEONIDA-X menu");
         return missing.Count == 0 ? "Installed." : "Installed. Build and install again to add " + string.Join(" and ", missing) + ".";
     }
 
@@ -123,6 +127,15 @@ public static class ScriptHookVi
     {
         using var stream = typeof(ScriptHookVi).Assembly.GetManifestResourceStream("xvoid_drive.hpp")
             ?? throw new InvalidOperationException("The driving switch is not in this build.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>The LEONIDA-X menu the installer adds (an embedded copy of xvoid_leonida.inc).</summary>
+    public static string LeonidaSource()
+    {
+        using var stream = typeof(ScriptHookVi).Assembly.GetManifestResourceStream("xvoid_leonida.inc")
+            ?? throw new InvalidOperationException("The LEONIDA-X menu is not in this build.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
@@ -146,6 +159,7 @@ public static class ScriptHookVi
         // The trainer rows go beside it: the script copies them into the source it fetches.
         File.WriteAllText(Path.Combine(folder, "xvoid_fun.inc"), FunSource(), new System.Text.UTF8Encoding(false));
         File.WriteAllText(Path.Combine(folder, "xvoid_drive.hpp"), DriveSource(), new System.Text.UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(folder, "xvoid_leonida.inc"), LeonidaSource(), new System.Text.UTF8Encoding(false));
         return path;
     }
 

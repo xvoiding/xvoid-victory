@@ -156,6 +156,55 @@ try {
         Warn 'xvoid_drive.hpp is not next to this script, so the engine will not be told when you are in a vehicle'
     }
 
+    # The LEONIDA-X menu: Xvoid's own xvoid_leonida.inc, a curated menu (player, character, vehicle, weapons, world, hotkeys) built from
+    # the trainer's own rows plus new ones. It touches the trainer in a dozen single-line places (a category, one include inside the class,
+    # one call in Register and one in BuildMenu, and four lines in the plugin for keys, the frame loop, menu rebuilds and the title). It is
+    # all or nothing: if any of those lines is not in the author's file any more, none of it is added and the plain trainer is built.
+    $leonidaDone = $false
+    Step 'LEONIDA-X menu: player, character, vehicle, weapons, world, hotkeys'
+    $leonidaSource = Join-Path $PSScriptRoot 'xvoid_leonida.inc'
+    $mainCpp = Join-Path $trainerDir 'trainer_main.cpp'
+    if (Test-Path -LiteralPath $leonidaSource) {
+        $enumAt = 'enum class Category { Player, Weapons, Vehicle, Spawn, Teleport, Time, Weather, World, Misc, Count };'
+        $namesAt = 'static const char* n[] = {"PLAYER", "WEAPONS", "VEHICLE", "SPAWN", "TELEPORT", "TIME", "WEATHER", "WORLD", "MISC"};'
+        $titlesAt = 'static const char* const kTitles[] = {"Player", "Weapons", "Vehicle", "Spawn", "Teleport", "Time", "Weather", "World", "Misc"};'
+        $hintsAt = '"Camera, screen effects, radio, logging"};'
+        $buildAt = '        Page& set = menu.AddPage("SETTINGS");'
+        $memberAt = '    Ref lastSpawned_{};'
+        $stdAt = '#include <cstring>'
+        $registerAt = '[](Ctx& c, Feature& f) { A::SET_PED_DROPS_WEAPONS_WHEN_DEAD(c.ped, 0, !f.on); });'
+        $keyAt = 'void OnKey(std::uint32_t vk, int isDown, void* user) {'
+        $loopAt = '        t.Tick();'
+        $rebuildAt = 'if (!built || usable != lastUsable || lastExperimental != t.settings.allowExperimental) {'
+        $titleAt = 'std::make_unique<ui::Menu>("VI TRAINER")'
+        $hppText = [System.IO.File]::ReadAllText($hpp)
+        $mainText = [System.IO.File]::ReadAllText($mainCpp)
+        $missing = @(@($enumAt, $namesAt, $titlesAt, $hintsAt, $buildAt, $memberAt, $stdAt, $registerAt) | Where-Object { -not $hppText.Contains($_) })
+        $missing += @(@($keyAt, $loopAt, $rebuildAt, $titleAt) | Where-Object { -not $mainText.Contains($_) })
+        if ($missing.Count -gt 0) {
+            Warn ('the LEONIDA-X menu was left out: the source differs from the one this was written against (' + $missing.Count + ' line(s) not found)')
+        } else {
+            $leonidaDest = Join-Path $trainerDir 'xvoid_leonida.inc'
+            Copy-Item -LiteralPath $leonidaSource -Destination $leonidaDest -Force
+            if ($Key -eq 'F4') { Patch $leonidaDest 'kXvoidMenuVk = 0x77;' 'kXvoidMenuVk = 0x73;' 'LEONIDA-X: the menu key is F4 (never wanted moves to F8)' }
+            Patch $hpp $enumAt $enumAt.Replace('Misc, Count', 'Misc, Leonida, Count') 'a LEONIDA-X category'
+            Patch $hpp $namesAt $namesAt.Replace('"MISC"}', '"MISC", "LX FEATURES"}') 'its page name'
+            Patch $hpp $titlesAt $titlesAt.Replace('"Misc"}', '"Misc", "LX features"}') 'its menu entry'
+            Patch $hpp $hintsAt ('"Camera, screen effects, radio, logging",' + "`n" + '                                             "Every LEONIDA-X row in one list"};') 'its hint'
+            Patch $hpp $buildAt ('        BuildLeonidaPage(menu);' + "`n" + $buildAt) 'the LEONIDA-X menu is built first'
+            Patch $hpp $memberAt ($memberAt + "`n" + '#include "xvoid_leonida.inc"') 'the LEONIDA-X code is part of the trainer class'
+            Patch $hpp $stdAt ('#include <atomic>' + "`n" + $stdAt + "`n" + '#include <mutex>') 'standard headers it needs'
+            Patch $hpp $registerAt ($registerAt + "`n" + '        RegisterLeonida();') 'its rows are registered'
+            Patch $mainCpp $keyAt ($keyAt + "`n" + '    trainer::Trainer::XvoidKey(vk, isDown);') 'plugin: keys go to the hotkeys'
+            Patch $mainCpp $loopAt ($loopAt + "`n" + '        t.XvoidHotkeys(menu->IsOpen());') 'plugin: hotkeys run every frame'
+            Patch $mainCpp $rebuildAt 'if (!built || usable != lastUsable || lastExperimental != t.settings.allowExperimental || t.XvoidTakeDirty()) {' 'plugin: the menu is rebuilt when a list changed'
+            Patch $mainCpp $titleAt 'std::make_unique<ui::Menu>("LEONIDA-X")' 'plugin: the menu is called LEONIDA-X'
+            $leonidaDone = (Get-Content -LiteralPath $hpp -Raw).Contains('#include "xvoid_leonida.inc"') -and (Get-Content -LiteralPath $hpp -Raw).Contains('RegisterLeonida();') -and (Get-Content -LiteralPath $mainCpp -Raw).Contains('t.XvoidHotkeys(menu->IsOpen());')
+        }
+    } else {
+        Warn 'xvoid_leonida.inc is not next to this script, so the LEONIDA-X menu was left out'
+    }
+
     Step 'Building (a few minutes the first time)'
     $buildDir = Join-Path $Work 'build'
     $dist = Join-Path $Work 'dist'
@@ -195,11 +244,13 @@ try {
         "key $Key, theme $Theme",
         "fun $(if ($funDone) { 'yes' } else { 'no' })",
         "drive $(if ($driveDone) { 'yes' } else { 'no' })",
+        "leonida $(if ($leonidaDone) { 'yes' } else { 'no' })",
         "built by the Xvoid launcher on $(Get-Date -Format s)"
     )
 
     Step 'Done'
     Note "In the launcher, turn on Mods > ScriptHook VI, then start the game. Press $Key in the game to open the menu."
+    if ($leonidaDone) { Note "LEONIDA-X: the menu is first in the list. Hotkeys: F5 vehicle, F6 weapons, F7 clear wanted, $(if ($Key -eq 'F8') { 'F4' } else { 'F8' }) never wanted, F9 god mode, F10 companion, F11 prop, F12 inspector." }
     Note 'It is for story mode, offline. Keep your saves backed up: it is pre-alpha software and can crash the game.'
     if (-not $NoPause) { Write-Host ''; [void](Read-Host 'Press Enter to close this window') }
     exit 0

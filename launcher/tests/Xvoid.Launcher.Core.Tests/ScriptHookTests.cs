@@ -189,6 +189,13 @@ public class ScriptHookTests
 
         File.WriteAllLines(Path.Combine(game, "shvi", "xvoid-install.txt"), new[] { "ScriptHook VI abc", "key F8, theme ViceCity", "fun yes", "drive yes" });
         Assert.True(ScriptHookVi.HasDriveHook(game));
+        // made before the LEONIDA-X menu existed: that is the one thing left to add
+        Assert.False(ScriptHookVi.HasLeonidaMenu(game));
+        Assert.Contains("LEONIDA-X menu", ScriptHookVi.Check(game).Summary);
+        Assert.DoesNotContain("driving keys", ScriptHookVi.Check(game).Summary);
+
+        File.WriteAllLines(Path.Combine(game, "shvi", "xvoid-install.txt"), new[] { "ScriptHook VI abc", "key F8, theme ViceCity", "fun yes", "drive yes", "leonida yes" });
+        Assert.True(ScriptHookVi.HasLeonidaMenu(game));
         Assert.Equal("Installed.", ScriptHookVi.Check(game).Summary);
         Assert.Equal("F8", ScriptHookVi.MenuKey(game));
     }
@@ -228,6 +235,67 @@ public class ScriptHookTests
         Assert.True(File.Exists(hpp));
         Assert.Equal(ScriptHookVi.DriveSource(), File.ReadAllText(hpp));
         Assert.NotEqual(new byte[] { 0xEF, 0xBB, 0xBF }, File.ReadAllBytes(hpp)[..3]);
+    }
+
+    [Fact]
+    public void The_leonida_menu_is_embedded_ascii_and_registers_every_row_the_menu_page_uses()
+    {
+        var inc = ScriptHookVi.LeonidaSource();
+        Assert.All(inc, c => Assert.True(c < 128, "the include is read as ANSI by MSVC without a byte order mark, so it stays ASCII"));
+        foreach (var id in new[] { "lx.bulletproof", "lx.fireproof", "lx.explosionproof", "lx.nofall", "lx.noclip", "lx.learn", "lx.playas", "lx.playasgo", "lx.back",
+                                   "lx.saveperson", "lx.outfitlearn", "lx.outfit", "lx.outfitgo", "lx.search", "lx.autocollect", "lx.repairclean", "lx.time",
+                                   "lx.nonpcs", "lx.hotkeys", "lx.inspect", "lx.companion" })
+            Assert.Contains($"\"{id}\"", inc);
+        // the hooks the installer calls
+        foreach (var hook in new[] { "void RegisterLeonida()", "void BuildLeonidaPage(shvi::ui::Menu& menu)", "static void XvoidKey(", "void XvoidHotkeys(bool menuOpen)", "bool XvoidTakeDirty()" })
+            Assert.Contains(hook, inc);
+        // the line the installer rewrites when the menu is on F4
+        Assert.Contains("kXvoidMenuVk = 0x77;", inc);
+        // what this build cannot do is said, not faked
+        Assert.Contains("relationship", inc);
+        Assert.DoesNotContain("\"lx.relationship", inc);
+        Assert.DoesNotContain("\"lx.skip", inc);
+        Assert.DoesNotContain("\"lx.clothes", inc);
+    }
+
+    [Fact]
+    public void The_installer_adds_the_leonida_menu_all_or_nothing_with_single_line_patches_and_says_so_in_its_marker()
+    {
+        var script = ScriptHookVi.InstallerScript();
+        Assert.Contains("xvoid_leonida.inc", script);
+        foreach (var anchor in new[]
+        {
+            "enum class Category { Player, Weapons, Vehicle, Spawn, Teleport, Time, Weather, World, Misc, Count };",
+            "'    Ref lastSpawned_{};'",
+            "'#include <cstring>'",
+            "void OnKey(std::uint32_t vk, int isDown, void* user) {",
+            "std::make_unique<ui::Menu>(\"VI TRAINER\")",
+            "t.XvoidTakeDirty()",
+            "RegisterLeonida();",
+            "BuildLeonidaPage(menu);",
+            "XvoidHotkeys(menu->IsOpen());",
+        })
+            Assert.Contains(anchor, script);
+        // none is added unless every anchor is found
+        Assert.Contains("if ($missing.Count -gt 0)", script);
+        Assert.Contains("\"leonida $(if ($leonidaDone)", script);
+        // F4 as the menu key moves "never wanted" to F8 in the include itself
+        Assert.Contains("kXvoidMenuVk = 0x77;' 'kXvoidMenuVk = 0x73;'", script);
+        // every anchor line is one line: the author's files may have Windows line endings
+        foreach (var line in script.Replace("\r\n", "\n").Split('\n'))
+            if (line.TrimStart().StartsWith("$enumAt =") || line.TrimStart().StartsWith("$memberAt ="))
+                Assert.EndsWith("'", line.TrimEnd());
+    }
+
+    [Fact]
+    public void The_installer_is_written_with_the_leonida_menu_beside_it()
+    {
+        var dir = Directory.CreateTempSubdirectory("xvoid-script3").FullName;
+        ScriptHookVi.WriteInstaller(dir);
+        var inc = Path.Combine(dir, "xvoid_leonida.inc");
+        Assert.True(File.Exists(inc));
+        Assert.Equal(ScriptHookVi.LeonidaSource(), File.ReadAllText(inc));
+        Assert.NotEqual(new byte[] { 0xEF, 0xBB, 0xBF }, File.ReadAllBytes(inc)[..3]);
     }
 
     [Fact]

@@ -274,9 +274,11 @@ public sealed class SettingsViewModel : ObservableObject
                 return "The AMD engine cannot load it yet. Switch to the NVIDIA engine to use it.";
             if (!S.ScriptHook) return "Off: the game starts as usual.";
             if (S.GameFolder is not { } game) return "On, but no game is chosen.";
-            return ScriptHookVi.Check(game).CanLoad
-                ? $"On. Press {ScriptHookVi.MenuKey(game)} in the game to open the menu (story mode, offline)."
-                : "On, but it is not installed, so it does nothing yet.";
+            if (!ScriptHookVi.Check(game).CanLoad) return "On, but it is not installed, so it does nothing yet.";
+            var key = ScriptHookVi.MenuKey(game);
+            return ScriptHookVi.HasLeonidaMenu(game)
+                ? $"On. Press {key} in the game to open the LEONIDA-X menu (story mode, offline). Hotkeys F5-F12 work without it."
+                : $"On. Press {key} in the game to open the menu (story mode, offline).";
         }
     }
 
