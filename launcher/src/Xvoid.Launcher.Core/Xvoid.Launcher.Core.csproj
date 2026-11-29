@@ -3,4 +3,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Xvoid.Launcher.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Builds ScriptHook VI on the person's PC; written out and run from a console when asked (Mods/ScriptHookVi.cs). -->
+    <EmbeddedResource Include="Mods\Install-ScriptHookVI.ps1" LogicalName="Install-ScriptHookVI.ps1" />
+  </ItemGroup>
 </Project>

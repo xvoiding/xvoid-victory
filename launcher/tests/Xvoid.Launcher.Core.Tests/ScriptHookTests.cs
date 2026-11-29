@@ -1,0 +1,145 @@
+using Xvoid.Launcher.Core;
+using Xunit;
+
+namespace Xvoid.Launcher.Core.Tests;
+
+public class ScriptHookTests
+{
+    static SystemSnapshot Laptop() => new(32, 20, 30, 28, 16, true, true,
+        new[] { new GpuInfo("NVIDIA GeForce RTX 4060 Laptop GPU", GpuVendor.Nvidia, 8, "32.0") }, 70);
+
+    static readonly AppPaths Paths = new(Path.Combine(Path.GetTempPath(), "xvoid-test-shvi"));
+
+    /// <summary>A game folder with the files an install leaves, less the ones named in <paramref name="leaveOut"/>.</summary>
+    static string GameFolder(params string[] leaveOut)
+    {
+        var game = Directory.CreateTempSubdirectory("xvoid-game").FullName;
+        var shvi = Path.Combine(game, "shvi");
+        Directory.CreateDirectory(Path.Combine(shvi, "plugins"));
+        Directory.CreateDirectory(Path.Combine(shvi, "natives"));
+        var files = new[]
+        {
+            Path.Combine(shvi, "shvi_core.dll"),
+            Path.Combine(shvi, "plugins", "trainer.asi"),
+            Path.Combine(shvi, "natives", ScriptHookVi.GameBuild + ".json"),
+        };
+        foreach (var f in files)
+            if (!leaveOut.Contains(Path.GetFileName(f))) File.WriteAllText(f, "");
+        return game;
+    }
+
+    static Settings On(string game) => new() { GameExe = Path.Combine(game, "game_scarlett_master.exe"), ScriptHook = true };
+
+    [Fact]
+    public void Nothing_next_to_the_game_is_not_installed()
+    {
+        var game = Directory.CreateTempSubdirectory("xvoid-game").FullName;
+        Assert.Equal(ScriptHookState.NotInstalled, ScriptHookVi.Check(game).State);
+        Assert.False(ScriptHookVi.Check(game).CanLoad);
+    }
+
+    [Fact]
+    public void No_game_chosen_is_not_installed()
+    {
+        Assert.Equal(ScriptHookState.NotInstalled, ScriptHookVi.Check(null).State);
+        Assert.Equal(ScriptHookState.NotInstalled, ScriptHookVi.Check("").State);
+    }
+
+    [Fact]
+    public void A_full_install_is_ready()
+    {
+        var status = ScriptHookVi.Check(GameFolder());
+        Assert.Equal(ScriptHookState.Ready, status.State);
+        Assert.True(status.CanLoad);
+    }
+
+    [Theory]
+    [InlineData("trainer.asi", "trainer")]
+    [InlineData("1794606036.json", "native table")]
+    public void A_missing_piece_is_named(string leaveOut, string said)
+    {
+        var status = ScriptHookVi.Check(GameFolder(leaveOut));
+        Assert.Equal(ScriptHookState.Incomplete, status.State);
+        Assert.Contains(said, status.Summary);
+        // The hook itself is there, so it still loads: the trainer just has less to offer.
+        Assert.True(status.CanLoad);
+    }
+
+    [Fact]
+    public void The_engine_is_told_to_load_it_when_it_is_on_and_installed()
+    {
+        var game = GameFolder();
+        var plan = Plans.Play(On(game), Laptop(), Paths, "victory.exe", EngineKind.Nvidia);
+        Assert.Equal(ScriptHookVi.CoreDll(game), plan.Environment[ScriptHookVi.EngineVariable]);
+    }
+
+    [Fact]
+    public void It_is_left_alone_when_the_switch_is_off()
+    {
+        var game = GameFolder();
+        var s = On(game); s.ScriptHook = false;
+        Assert.DoesNotContain(ScriptHookVi.EngineVariable, Plans.Play(s, Laptop(), Paths, "victory.exe", EngineKind.Nvidia).Environment.Keys);
+    }
+
+    [Fact]
+    public void It_is_left_alone_when_it_is_not_installed()
+    {
+        var game = Directory.CreateTempSubdirectory("xvoid-game").FullName;
+        Assert.DoesNotContain(ScriptHookVi.EngineVariable, Plans.Play(On(game), Laptop(), Paths, "victory.exe", EngineKind.Nvidia).Environment.Keys);
+    }
+
+    [Fact]
+    public void The_amd_engine_is_not_asked_to_load_it()
+    {
+        var game = GameFolder();
+        Assert.False(ScriptHookVi.EngineCanLoad(EngineKind.Amd));
+        Assert.DoesNotContain(ScriptHookVi.EngineVariable, Plans.Play(On(game), Laptop(), Paths, "victory.exe", EngineKind.Amd).Environment.Keys);
+    }
+
+    [Fact]
+    public void The_menu_key_comes_from_the_install_marker()
+    {
+        var game = GameFolder();
+        Assert.Equal("F4", ScriptHookVi.MenuKey(game));
+        File.WriteAllLines(Path.Combine(game, "shvi", "xvoid-install.txt"), new[] { "ScriptHook VI abc", "key F8, theme ViceCity" });
+        Assert.Equal("F8", ScriptHookVi.MenuKey(game));
+    }
+
+    [Fact]
+    public void The_installer_is_embedded_and_pinned_to_the_commit_the_launcher_names()
+    {
+        var script = ScriptHookVi.InstallerScript();
+        Assert.Contains("[Parameter(Mandatory = $true)][string]$GameFolder", script);
+        // The script's default and the launcher's constant must not drift apart.
+        Assert.Contains($"[string]$Commit = '{ScriptHookVi.Commit}'", script);
+        Assert.Contains($"$Build = '{ScriptHookVi.GameBuild}'", script);
+        Assert.Contains(ScriptHookVi.Repo, script);
+    }
+
+    [Fact]
+    public void The_installer_is_written_with_a_byte_order_mark()
+    {
+        var dir = Directory.CreateTempSubdirectory("xvoid-script").FullName;
+        var path = ScriptHookVi.WriteInstaller(dir);
+        var bytes = File.ReadAllBytes(path);
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
+    }
+
+    [Fact]
+    public void The_installer_arguments_quote_the_paths_and_carry_the_choices()
+    {
+        var args = ScriptHookVi.InstallerArguments(@"C:\a b\Install.ps1", @"D:\Xbox Series X GTA 6", @"C:\w x", viceCity: true, f8: true);
+        Assert.Contains("-File \"C:\\a b\\Install.ps1\"", args);
+        Assert.Contains("-GameFolder \"D:\\Xbox Series X GTA 6\"", args);
+        Assert.Contains("-Theme ViceCity -Key F8", args);
+        Assert.Contains("-Theme Stock -Key F4", ScriptHookVi.InstallerArguments("s", "g", "w", viceCity: false, f8: false));
+    }
+
+    [Fact]
+    public void The_switch_is_off_by_default_and_the_installer_choices_start_on()
+    {
+        Assert.False(new Settings().ScriptHook);
+        Assert.True(new Settings().ScriptHookViceCity);
+        Assert.True(new Settings().ScriptHookF8);
+    }
+}

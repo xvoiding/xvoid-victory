@@ -42,6 +42,17 @@ Both repairs are offered, never applied on their own.
 Engine builds live in `engines\nvidia\<tag>` and `engines\amd\<tag>`; the saves are shared. Translated shaders and built pipelines are remembered against the engine program itself (a hash of `victory.exe`), not its tag, so a rebuild of the same code under a new tag does not ask for them again; a program that changed does. An older launcher's one cache
 is moved to `cache\nvidia`, the engine it was made for, and its engine builds are downloaded again.
 
+### Mods: ScriptHook VI
+
+Settings, Mods turns on [ScriptHook VI](https://github.com/modpapi/scripthook-vi), a script hook and trainer for story mode
+that runs on this build of the game under a VIctory-based engine (its own trainer spawns story characters, pedestrians,
+weapons, god mode, teleport, time and weather; it marks what is confirmed in the game and what is experimental). Its code has
+no licence, so nothing of it ships here. "Build and install" writes `Install-ScriptHookVI.ps1` (embedded in the launcher) and runs
+it in a console: it fetches the author's repository at one pinned commit, changes the menu key to F8 and the colours to Vice
+City's in that local copy only (both optional), builds it with CMake and Visual Studio's C++ tools, and installs it into the
+game folder's `shvi` folder with the full native table. The switch then makes Play set `VICTORY_LOAD_DLLS` for the engine
+(the NVIDIA engine only; the AMD one is a pinned upstream commit without the loader). Off by default.
+
 ### What it assumes about the GPU
 
 The shader cache is keyed by the host GPU's wave size and view limit. The launcher learns both from the engine's own log

@@ -115,6 +115,39 @@
                 </StackPanel>
             </Border>
 
+            <!-- Mods -->
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="Mods" Style="{StaticResource Heading}" />
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="ScriptHook VI" FontWeight="SemiBold" />
+                            <TextBlock Text="A trainer for story mode, made by modpapi: spawn people (story characters such as Jason and Lucia, pedestrians), weapons, god mode, teleport, time and weather. Early software: it hooks the running game and can crash it, so keep your saves backed up. Offline story mode only." Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ScriptHookNote}" Style="{StaticResource Caption}" Foreground="{StaticResource Faint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding ScriptHook, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="Build and install" Style="{StaticResource SecondaryButton}" Command="{Binding InstallScriptHookCommand}" />
+                        <Button Content="Open its folder" Style="{StaticResource SecondaryButton}" Command="{Binding OpenScriptHookFolderCommand}" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ScriptHookStatus}" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Open the menu with F8 (its own key is F4)" VerticalAlignment="Center" />
+                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding ScriptHookF8, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Vice City colours: hot pink and cyan on purple" VerticalAlignment="Center" />
+                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding ScriptHookViceCity, Mode=TwoWay}" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Caption}" Foreground="{StaticResource Faint}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Its code has no licence, so this launcher does not ship it: the button gets it from its author's page and builds it on this PC (a few minutes; needs git, CMake and Visual Studio's C++ tools). The key and colours are changed in that local copy only. The two choices apply the next time you build." />
+                </StackPanel>
+            </Border>
+
             <!-- Preset -->
             <Border Style="{StaticResource Card}" Margin="0,12,0,0">
                 <StackPanel>

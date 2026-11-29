@@ -1,0 +1,145 @@
+# Builds ScriptHook VI (github.com/modpapi/scripthook-vi) on this PC and puts it next to the game.
+#
+# ScriptHook VI is someone else's project and its code has no licence, so Xvoid does not ship it: this script
+# fetches it from its author's repository and builds it here, for your own use with your own copy of the game.
+# What this script changes on your copy of the source (the menu key and colours) is listed below and logged.
+#
+# Needs: git, CMake, and Visual Studio 2022 or newer (or its Build Tools) with "Desktop development with C++".
+# Windows PowerShell 5.1 and PowerShell 7 both run it.
+
+[CmdletBinding()]
+param(
+    # The folder that holds game_scarlett_master.exe.
+    [Parameter(Mandatory = $true)][string]$GameFolder,
+    # The commit of modpapi/scripthook-vi this was written against. Newer ones may work; this is the one known to.
+    [string]$Commit = '57b1946d1a72ef055766ac76f2145151ee53feb6',
+    # ViceCity: neon pink and cyan on dark purple. Stock: the author's colours.
+    [ValidateSet('ViceCity', 'Stock')][string]$Theme = 'ViceCity',
+    # The key that opens the trainer. The author's own is F4.
+    [ValidateSet('F8', 'F4')][string]$Key = 'F8',
+    [string]$Work = (Join-Path $env:LOCALAPPDATA 'Xvoid Launcher\scripthook-vi'),
+    # Without this the window waits for Enter at the end, so the last lines can be read.
+    [switch]$NoPause
+)
+
+$ErrorActionPreference = 'Stop'
+$Repo = 'https://github.com/modpapi/scripthook-vi'
+$Build = '1794606036'   # the native table's id for game_scarlett_master.exe 1.0.2.1
+
+function Step([string]$text) { Write-Host ''; Write-Host ('== ' + $text) -ForegroundColor Magenta }
+function Note([string]$text) { Write-Host ('   ' + $text) -ForegroundColor Cyan }
+function Warn([string]$text) { Write-Host ('   ! ' + $text) -ForegroundColor Yellow }
+
+# Runs a program and stops when it fails (PowerShell does not, by itself, for programs).
+function Run([string]$exe, [string[]]$arguments) {
+    # git and the build tools print progress on stderr; Windows PowerShell 5.1 would take that for a failure.
+    $before = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $exe @arguments } finally { $ErrorActionPreference = $before }
+    if ($LASTEXITCODE -ne 0) { throw ("$exe " + ($arguments -join ' ') + " failed with exit code $LASTEXITCODE") }
+}
+
+# Replaces one exact piece of text in a file; says so when the author's file no longer has it.
+function Patch([string]$file, [string]$old, [string]$new, [string]$what) {
+    $text = [System.IO.File]::ReadAllText($file)
+    if (-not $text.Contains($old)) { Warn ("not changed: $what (the source differs from the one this was written against)"); return }
+    [System.IO.File]::WriteAllText($file, $text.Replace($old, $new), (New-Object System.Text.UTF8Encoding($false)))
+    Note ("changed: $what")
+}
+
+try {
+    Step 'Checking this PC'
+
+    $exe = Join-Path $GameFolder 'game_scarlett_master.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { throw "game_scarlett_master.exe is not in $GameFolder. Choose the game folder in the launcher first." }
+    $manifest = Join-Path $GameFolder 'MicrosoftGame.Config'
+    if ((Test-Path -LiteralPath $manifest) -and -not ((Get-Content -LiteralPath $manifest -Raw) -match '1\.0\.2\.1')) {
+        Warn 'This does not look like game version 1.0.2.1, the one ScriptHook VI is made for. It may not hook; shvi\shvi.log will say.'
+    }
+
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'git was not found. Install it (winget install Git.Git), then run this again.' }
+
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vs = $null
+    if (Test-Path -LiteralPath $vswhere) {
+        $vs = (& $vswhere -latest -products '*' -requires 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' -property installationPath | Select-Object -First 1)
+    }
+    if (-not $vs) {
+        throw 'Visual Studio with the C++ tools was not found. Install "Visual Studio Build Tools" (winget install Microsoft.VisualStudio.2022.BuildTools) and tick "Desktop development with C++", then run this again.'
+    }
+    Note "Visual Studio: $vs"
+
+    $cmake = (Get-Command cmake -ErrorAction SilentlyContinue)
+    if ($cmake) { $cmake = $cmake.Source } else {
+        $bundled = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+        if (Test-Path -LiteralPath $bundled) { $cmake = $bundled }
+    }
+    if (-not $cmake) { throw 'CMake was not found. Install it (winget install Kitware.CMake), then run this again.' }
+    Note "CMake: $cmake"
+
+    Step "Fetching ScriptHook VI at $($Commit.Substring(0, 7))"
+    New-Item -ItemType Directory -Force -Path $Work | Out-Null
+    if (-not (Test-Path -LiteralPath (Join-Path $Work '.git'))) {
+        Run 'git' @('-C', $Work, 'init', '-q')
+        Run 'git' @('-C', $Work, 'remote', 'add', 'origin', $Repo)
+    }
+    Run 'git' @('-C', $Work, 'fetch', '--depth', '1', 'origin', $Commit)
+    # Back to the author's files first, so the changes below are applied to the same text every time.
+    Run 'git' @('-C', $Work, 'checkout', '-q', '--force', 'FETCH_HEAD')
+
+    Step "Menu: $Key to open, $Theme colours"
+    $ui = Join-Path $Work 'sdk\include\shvi\ui.hpp'
+    if ($Key -eq 'F8') {
+        Patch $ui 'std::vector<std::uint32_t> open{vk::F4};' 'std::vector<std::uint32_t> open{0x77};  // F8 (Xvoid)' 'menu key F4 -> F8'
+    }
+    if ($Theme -eq 'ViceCity') {
+        Patch $ui 'Color accent{236, 72, 153, 255};' 'Color accent{255, 46, 151, 255};' 'accent: hot pink'
+        Patch $ui 'Color header{14, 14, 20, 240}, sub{0, 0, 0, 225}, background{8, 8, 12, 200}, highlight{236, 72, 153, 235};' `
+                  'Color header{44, 8, 74, 245}, sub{20, 4, 44, 235}, background{14, 6, 30, 215}, highlight{255, 46, 151, 235};' 'header, background and highlight: deep purple and pink'
+        Patch $ui 'sectionText{236, 72, 153, 255}' 'sectionText{0, 229, 255, 255}' 'section headings: cyan'
+        Patch $ui 'Color switchOn{52, 211, 153, 255}' 'Color switchOn{0, 229, 255, 255}' 'switches that are on: cyan'
+    }
+
+    Step 'Building (a few minutes the first time)'
+    $buildDir = Join-Path $Work 'build'
+    $dist = Join-Path $Work 'dist'
+    Run $cmake @('-S', $Work, '-B', $buildDir, '-A', 'x64')
+    Run $cmake @('--build', $buildDir, '--config', 'Release')
+    if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
+    Run $cmake @('--install', $buildDir, '--config', 'Release', '--prefix', $dist)
+
+    Step "Installing next to the game ($GameFolder\shvi)"
+    $built = Join-Path $dist 'game\shvi'
+    if (-not (Test-Path -LiteralPath (Join-Path $built 'shvi_core.dll'))) { throw 'The build finished without shvi_core.dll. Scroll up for the first error.' }
+    $target = Join-Path $GameFolder 'shvi'
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    Copy-Item -Path (Join-Path $built '*') -Destination $target -Recurse -Force
+
+    # The trainer offers a feature only when the table binds every native it calls: the full table gives the full set.
+    $full = Join-Path $Work "nativedb\db\$Build\native_table_full.json"
+    if (Test-Path -LiteralPath $full) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $target 'natives') | Out-Null
+        Copy-Item -LiteralPath $full -Destination (Join-Path $target "natives\$Build.json") -Force
+        Note 'full native table installed'
+    } else {
+        Warn 'the full native table was not found, so only the basic features will show'
+    }
+
+    Set-Content -LiteralPath (Join-Path $target 'xvoid-install.txt') -Value @(
+        "ScriptHook VI $Commit",
+        "key $Key, theme $Theme",
+        "built by the Xvoid launcher on $(Get-Date -Format s)"
+    )
+
+    Step 'Done'
+    Note "In the launcher, turn on Mods > ScriptHook VI, then start the game. Press $Key in the game to open the menu."
+    Note 'It is for story mode, offline. Keep your saves backed up: it is pre-alpha software and can crash the game.'
+    if (-not $NoPause) { Write-Host ''; [void](Read-Host 'Press Enter to close this window') }
+    exit 0
+}
+catch {
+    Write-Host ''
+    Write-Host ('FAILED: ' + $_.Exception.Message) -ForegroundColor Red
+    if (-not $NoPause) { Write-Host ''; [void](Read-Host 'Press Enter to close this window') }
+    exit 1
+}

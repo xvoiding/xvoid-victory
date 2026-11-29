@@ -96,6 +96,8 @@ public static class Plans
     {
         if (string.IsNullOrEmpty(s.GameExe)) throw new InvalidOperationException("No game executable is set.");
         var (env, console) = kind == EngineKind.Nvidia ? NvidiaEnvironment(s, sys, paths) : AmdEnvironment(s, sys, paths);
+        // ScriptHook VI, when it is on, installed, and this engine can load it (Mods page).
+        if (ScriptHookVi.DllToLoad(s, kind) is { } hook) env[ScriptHookVi.EngineVariable] = hook;
         var args = new List<string> { "run", s.GameExe, "--execute", "--console", console, "--unimplemented", "trap" };
         return new LaunchPlan(enginePath, args, env, Path.GetDirectoryName(enginePath)!);
     }

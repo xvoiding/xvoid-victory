@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.Win32;
 using Xvoid.Launcher.Core;
@@ -23,10 +24,17 @@ public sealed class SettingsViewModel : ObservableObject
             Process.Start(new ProcessStartInfo(_app.Paths.Backups) { UseShellExecute = true });
         });
         ResetHostCommand = new RelayCommand(() => { _app.Settings.Host = new HostProfile(); _app.Save(); Raise(nameof(HostText)); });
+        InstallScriptHookCommand = new RelayCommand(InstallScriptHook, () => S.GameFolder is not null);
+        OpenScriptHookFolderCommand = new RelayCommand(() =>
+        {
+            if (S.GameFolder is not { } game) return;
+            var folder = ScriptHookVi.Folder(game);
+            Process.Start(new ProcessStartInfo(Directory.Exists(folder) ? folder : game) { UseShellExecute = true });
+        });
         // The toggle also lives on the Play and Engine pages; what depends on it here follows.
         _app.EngineChanged += () =>
         {
-            foreach (var n in new[] { nameof(EngineAuto), nameof(EngineNvidia), nameof(EngineAmd), nameof(EngineHint), nameof(IsNvidia), nameof(AmbientLight), nameof(CommandPreview) }) Raise(n);
+            foreach (var n in new[] { nameof(EngineAuto), nameof(EngineNvidia), nameof(EngineAmd), nameof(EngineHint), nameof(IsNvidia), nameof(AmbientLight), nameof(CommandPreview), nameof(ScriptHookNote) }) Raise(n);
         };
         Recheck();
     }
@@ -36,6 +44,8 @@ public sealed class SettingsViewModel : ObservableObject
     public RelayCommand BackUpNowCommand { get; }
     public RelayCommand OpenBackupsCommand { get; }
     public RelayCommand ResetHostCommand { get; }
+    public RelayCommand InstallScriptHookCommand { get; }
+    public RelayCommand OpenScriptHookFolderCommand { get; }
     public ObservableCollection<CheckItem> Checks { get; } = new();
 
     Settings S => _app.Settings;
@@ -208,6 +218,54 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    // ---- Mods: ScriptHook VI (the trainer). Built on this PC from its author's repository; see ScriptHookVi.
+
+    public bool ScriptHook { get => S.ScriptHook; set { S.ScriptHook = value; Commit(); Raise(nameof(ScriptHookNote)); } }
+    public bool ScriptHookViceCity { get => S.ScriptHookViceCity; set { S.ScriptHookViceCity = value; Commit(); } }
+    public bool ScriptHookF8 { get => S.ScriptHookF8; set { S.ScriptHookF8 = value; Commit(); } }
+
+    string? _installResult;
+    public string ScriptHookStatus => _installResult ?? ScriptHookVi.Check(S.GameFolder).Summary;
+
+    /// <summary>What turning it on does right now, given the engine and what is installed.</summary>
+    public string ScriptHookNote
+    {
+        get
+        {
+            if (!ScriptHookVi.EngineCanLoad(_app.Kind))
+                return "The AMD engine cannot load it yet. Switch to the NVIDIA engine to use it.";
+            if (!S.ScriptHook) return "Off: the game starts as usual.";
+            if (S.GameFolder is not { } game) return "On, but no game is chosen.";
+            return ScriptHookVi.Check(game).CanLoad
+                ? $"On. Press {ScriptHookVi.MenuKey(game)} in the game to open the menu (story mode, offline)."
+                : "On, but it is not installed, so it does nothing yet.";
+        }
+    }
+
+    async Task InstallScriptHook()
+    {
+        if (S.GameFolder is not { } game) return;
+        _installResult = "Building in its own window. This takes a few minutes the first time; it needs git, CMake and Visual Studio's C++ tools.";
+        Raise(nameof(ScriptHookStatus));
+        try
+        {
+            var script = ScriptHookVi.WriteInstaller(Path.Combine(_app.Paths.Root, "scripts"));
+            var work = Path.Combine(_app.Paths.Root, "scripthook-vi");
+            var args = ScriptHookVi.InstallerArguments(script, game, work, S.ScriptHookViceCity, S.ScriptHookF8);
+            using var process = Process.Start(new ProcessStartInfo("powershell.exe", args) { UseShellExecute = true });
+            if (process is not null) await process.WaitForExitAsync();
+            var ok = process?.ExitCode == 0;
+            _installResult = ok ? null : "The installer stopped with an error: its window said which. Fix that and press the button again.";
+            if (ok) { S.ScriptHook = true; _app.Save(); }
+        }
+        catch (Exception e) when (e is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            _installResult = "Could not start the installer: " + e.Message;
+        }
+        foreach (var n in new[] { nameof(ScriptHookStatus), nameof(ScriptHookNote), nameof(ScriptHook) }) Raise(n);
+        _changed();
+    }
+
     public bool WarmUp { get => S.WarmUp; set { S.WarmUp = value; Commit(); } }
     public bool MouseKeyboard { get => S.MouseKeyboard; set { S.MouseKeyboard = value; Commit(); } }
     public string BindingsFile => _app.Paths.Bindings;
@@ -247,6 +305,9 @@ public sealed class SettingsViewModel : ObservableObject
         Checks.Clear();
         foreach (var c in _app.Checks) Checks.Add(new CheckItem(c, _app, Recheck));
         Raise(nameof(AutoThreadsText));
+        Raise(nameof(ScriptHookStatus));
+        Raise(nameof(ScriptHookNote));
+        InstallScriptHookCommand.NotifyCanExecuteChanged();
         _changed();
     }
 }

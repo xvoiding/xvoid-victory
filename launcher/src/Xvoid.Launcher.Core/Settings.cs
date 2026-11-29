@@ -86,6 +86,11 @@ public sealed class Settings
     public bool WarmUp { get; set; } = true;
     /// <summary>NVIDIA engine: play with mouse and keyboard (ItsMK1's patches, in the engine). Keys are in bindings.ini.</summary>
     public bool MouseKeyboard { get; set; }
+    /// <summary>Load ScriptHook VI (the trainer: spawning, god mode, weapons...) into the game. Off by default: it hooks the running game.</summary>
+    public bool ScriptHook { get; set; }
+    /// <summary>What the installer was last asked for, so a rebuild repeats it.</summary>
+    public bool ScriptHookViceCity { get; set; } = true;
+    public bool ScriptHookF8 { get; set; } = true;
 
     public Dictionary<string, string> ExtraEnvironment { get; set; } = new();
     public HostProfile Host { get; set; } = new();

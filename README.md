@@ -151,6 +151,13 @@ In short; the reasons and the measurements are in [docs/findings.md](docs/findin
   to title memory (from fxceless and Geckomacabre, on by default here).
 - **Frame record and replay** with per-pass times and shader variants compared
   turn by turn ([docs/replay.md](docs/replay.md)).
+- **Host DLLs** (`VICTORY_LOAD_DLLS=<path>;<path>`, NVIDIA build only): each DLL is
+  loaded and told about the mapped title before any title code runs, which is how
+  a script hook such as ScriptHook VI gets into the game. About 60 lines in
+  `apps/victory/src/run.rs`, taken from `hosts/victory/load_host_dlls.patch` of
+  [modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi) (GPL-3.0, as the
+  code it patches). Nothing is loaded unless the variable is set; the launcher sets
+  it from Settings, Mods.
 
 ## Credits
 
@@ -173,6 +180,10 @@ commits taken from elsewhere name the commit and its author.
   every view of a page (with Spexivus, joroyt and tightfall), and Joshua Odom's
   reads into title memory.
 - **Geckomacabre** and **cxy0072019-sketch**: the texture read-back.
+- **[modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi)**: the host
+  DLL patch above. The hook and trainer themselves are not part of this
+  repository and are not shipped: their code has no licence, so the launcher builds
+  them from their author's repository on the person's own PC.
 - **[XCL](https://github.com/ivall/xcl)** (GPL-2.0-only) was read for how the same
   title behaves under another layer; no code of it is here.
 - This fork's changes were made with [Claude Code](https://claude.com/claude-code).
